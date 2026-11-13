@@ -33,6 +33,7 @@
 | 부활 | `revive_free_first` (첫 부활 한 번은 무료) | mission |
 | 부활 | `revive_chips` (구슬 3개로 부활 — 첫 업그레이드를 산 뒤부터 보임) | mission |
 | 구슬 안내 | `chip_tip_view` (판 중 처음 구슬을 주웠을 때 큰 띠 한 번) | mission |
+| 소리 | `audio_rebuild` (iOS에서 소리 판이 멈춰 다음 손길에 새로 만듦) | state |
 | 구슬 안내 | `upgrade_nudge` (첫 업그레이드 전 시작을 누르면 한 번 "먼저 키우고 가요") | mission, chips |
 | 결제 | `purchase_start` / `purchase_done` / `purchase_fail` (평생권, 파는 자리) · `purchase_grant` (지급: buy·pending·restore) · `purchase_revoked` (환불돼 회수) · `ticket_wait` (도전권 없음 창에서 '내일 다시') | where: no_ticket / teaser, via, err |
 | 설정 | `sound_toggle` (잠깐 쉬기의 음악·효과음 버튼) | kind: bgm / sfx, to: on/off |
