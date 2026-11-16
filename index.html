@@ -146,7 +146,7 @@ let scale=1,dpr=1,ox=0,oy=0,vw=360,vh=700;
 const PLAT={
   T:()=>window.SBToss&&window.SBToss.env!=='web'?window.SBToss:null,
   name(){return this.T()?'toss':'web';},
-  topInset(){try{const v=window.SBToss&&window.SBToss.topInset&&window.SBToss.topInset();return v>0?v:0;}catch(e){return 0;}},
+  topInset(){try{if(!this.T())return 0;const v=window.SBToss.topInset&&window.SBToss.topInset();return (v>0?v:0)+40;}catch(e){return 0;}}, // 토스 캡슐은 SafeArea.top 바로 아래 약 35px에 떠 있음 → +40(파크골프 v71과 같은 처방, 2026-11-15 우체통)
   adOk(slot){const T=this.T();return T?!!(AD_GROUPS[slot]&&T.adsSupported&&T.adsSupported()):true;},
   showAd(slot,done){const T=this.T();if(T){T.showAd(AD_GROUPS[slot],done);return true;}return false;},
   log(name,p){try{window.SBToss&&window.SBToss.log(name,p);}catch(e){}},
