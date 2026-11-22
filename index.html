@@ -10,29 +10,12 @@
 :root{--bg:#1b2a4a;--ink:#1b2440;--paper:#f4f1ea;--blue:#2f8cff;--gold:#ffd23f}
 html,body{margin:0;height:100%;background:var(--bg);overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;font-family:"Jua","Arial Rounded MT Bold",system-ui,sans-serif}
 canvas{display:block;position:fixed;inset:0}
-/* 선배님 한마디 */
-#fb{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;background:rgba(8,10,25,.72);padding:16px;box-sizing:border-box}
-#fb[hidden]{display:none}
-#fb .card{width:min(100%,420px);background:var(--paper);color:var(--ink);border-radius:24px;padding:22px 20px 18px;box-sizing:border-box;box-shadow:0 14px 40px rgba(0,0,0,.45);position:relative}
-#fb .bow{display:block;margin:-62px auto 4px;width:84px;height:84px}
-#fb h2{margin:0 0 8px;font-size:24px;line-height:1.35;font-weight:400;text-align:center;word-break:keep-all}
-#fb p{margin:0 0 16px;font-size:18px;line-height:1.5;text-align:center;color:#4a4f66;word-break:keep-all}
-#fb .row{display:flex;flex-direction:column;gap:10px}
-#fb button{font:inherit;font-size:21px;min-height:58px;border-radius:16px;border:0;cursor:pointer;color:var(--ink);background:#fff;box-shadow:inset 0 0 0 2px #d7d2c6}
-#fb button.main{background:var(--blue);color:#fff;box-shadow:none}
-#fb button.good{background:#e3f1ff}#fb button.meh{background:#fff6dc}#fb button.bad{background:#ffe8e6}
-#fb button.later{background:none;box-shadow:none;color:#6b7088;font-size:19px;min-height:52px;margin-top:4px}
-#fb .chips{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
-#fb .chips button{flex:1 1 calc(50% - 10px);font-size:19px;padding:6px 8px;word-break:keep-all}
-#fb textarea{width:100%;box-sizing:border-box;font:inherit;font-size:20px;line-height:1.4;border-radius:14px;border:2px solid #d7d2c6;padding:12px;min-height:110px;resize:none;margin-bottom:12px;color:var(--ink);background:#fff}
-#fb .small{font-size:16px;color:#6b7088;margin:-6px 0 12px}
 /* 이벤트 디버그(#events) */
 #evp{position:fixed;left:4px;bottom:4px;z-index:60;max-width:60vw;font:11px/1.3 monospace;color:#bff;background:rgba(0,0,0,.7);padding:4px 6px;border-radius:6px;pointer-events:none;white-space:pre}
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
-<div id="fb" hidden role="dialog" aria-modal="true"></div>
 <script>
 // playtest-kit v1 (테스터 링크에서만 켬)
 (function(){
@@ -172,7 +155,7 @@ const VL=()=>-ox/scale, VR=()=>W+ox/scale, VT=()=>-oy/scale, VB=()=>H+oy/scale;
 function fullRect(col){ctx.fillStyle=col;ctx.fillRect(VL(),VT(),VR()-VL(),VB()-VT());}
 
 // ================= 저장 =================
-let save={chips:0,shotLv:0,ballLv:0,pocketLv:0,bagLv:0,luckLv:0,bait:false,legends:{},equipLegend:null,seenLegend:false,cleared:{},mission:0,plays:0,fbAsked:false};
+let save={chips:0,shotLv:0,ballLv:0,pocketLv:0,bagLv:0,luckLv:0,bait:false,legends:{},equipLegend:null,seenLegend:false,cleared:{},mission:0,plays:0};
 try{const s2=JSON.parse(localStorage.getItem('snow_save_v2')||'null');if(s2)save=Object.assign(save,s2);}catch(e){}
 function persist(){try{localStorage.setItem('snow_save_v2',JSON.stringify(save));}catch(e){}}
 
@@ -300,59 +283,11 @@ document.addEventListener('visibilitychange',()=>{
 addEventListener('pagehide',()=>{if(!bgAt){bgAt=Date.now();track('app_background',{session_s:Math.round((Date.now()-T0)/1000),in_match:inMission()?1:0});}flushEvents();});
 // 테스트 기록(playtest-kit): 테스터 링크(?t=이름)나 ?dev 일 때만 켬 — 실제 토스 유저 기록은 토스 분석으로만
 const PT_ON=/[?&#](t=|dev\b)/.test(location.search+location.hash);
-const PT_KEYS=['screen_view','match_start','match_complete','match_abandon','chance_offer','chance_use','legend_spawn','legend_catch','upgrade_buy','feedback_send','pause_open','revive_free_first','ticket_wait','purchase_start','purchase_done','sound_toggle','teaser_view','legend_flee','ticket_empty','boss_appear','title_play','first_action','chip_tip_view','upgrade_nudge','revive_chips','audio_rebuild'];
+// 테스트 기록은 행동 기록만(질문·설문 없음)
+const PT_KEYS=['screen_view','match_start','match_complete','match_abandon','chance_offer','chance_use','legend_spawn','legend_catch','upgrade_buy','pause_open','revive_free_first','ticket_wait','purchase_start','purchase_done','sound_toggle','teaser_view','legend_flee','ticket_empty','boss_appear','title_play','first_action','chip_tip_view','upgrade_nudge','revive_chips','audio_rebuild'];
 
-// ================= 선배님 한마디 =================
+// 우리 서버 주소(결제 장부·테스트 기록) — 앱은 우리 주소만 부름
 const SB_URL='https://api.arinplay.app/house2048',SB_KEY='sb_publishable_XSDekoMOwFTaiNcrLSvYKg_fsj-XnQs';
-const fbEl=document.getElementById('fb');let fbOpen=false,fbData=null;
-const FB_CHIPS={
-  bad:['글씨·버튼이 작아요','뭘 해야 할지 몰랐어요','너무 어려워요','금방 지루해요','조준이 잘 안 돼요'],
-  good:['눈덩이 터지는 맛','왕눈사람 잡는 재미','업그레이드 모으는 재미','그림·소리가 좋아요'],
-};
-const BOW_SVG='<svg class="bow" viewBox="0 0 84 84" aria-hidden="true"><circle cx="42" cy="56" r="22" fill="#fff" stroke="#a9c3e6" stroke-width="2"/><g transform="rotate(-18 42 40)"><circle cx="42" cy="30" r="16" fill="#fff" stroke="#a9c3e6" stroke-width="2"/><circle cx="36" cy="29" r="2" fill="#222"/><circle cx="48" cy="29" r="2" fill="#222"/><path d="M42 33 l10 2 -10 2z" fill="#ff8a2a"/><path d="M37 38 q5 3 10 0" stroke="#222" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M29 18 h26 l-4 -12 h-18z" fill="#d6303a"/></g></svg>';
-function fbRender(step){
-  const g=fbData;let h='<div class="card">'+BOW_SVG;
-  if(step===1){
-    h+='<h2>선배님, 잠깐 한 말씀만 여쭤도 될까요?</h2><p>저는 이 게임을 혼자 만들고 있는 개발자입니다. 아직 부족한 점이 많아, 선배님 한마디가 가장 큰 공부가 됩니다.</p>'
-     +'<div class="row"><button class="good" data-mood="good">😊 좋았어요</button><button class="meh" data-mood="meh">🙂 그저 그래요</button><button class="bad" data-mood="bad">😣 불편했어요</button><button class="later" data-act="later">다음에 할게요</button></div>';
-  } else if(step===2){
-    const good=g.mood==='good',list=good?FB_CHIPS.good:FB_CHIPS.bad;
-    h+=`<h2>${good?'무엇이 제일 좋으셨어요?':'어디가 제일 아쉬우셨어요?'}</h2><p>하나만 골라 주셔도 충분합니다.</p><div class="chips">`+list.map(c=>`<button data-chip="${c}">${c}</button>`).join('')+'</div><div class="row"><button class="later" data-act="skipchip">고르기 어려워요</button></div>';
-  } else if(step===3){
-    h+='<h2>더 하실 말씀이 있으면 편하게 적어 주세요.</h2><p class="small">안 적으셔도 괜찮습니다. 전화번호 같은 개인 정보는 적지 말아 주세요.</p><textarea id="fbNote" maxlength="200" placeholder="한 줄이면 충분해요"></textarea><div class="row"><button class="main" data-act="send">보내기</button><button class="later" data-act="send0">이대로 보내기</button></div>';
-  } else {
-    h+='<h2>귀한 말씀 고맙습니다.</h2><p>꼭 읽고 하나씩 고쳐 나가겠습니다.</p><div class="row"><button class="main" data-act="close">닫기</button></div>';
-  }
-  fbEl.innerHTML=h+'</div>';fbEl.hidden=false;
-}
-function openFeedback(via){
-  if(fbOpen)return;fbOpen=true;paused=paused||inMission();aim=null;
-  fbData={via,screen:state,mood:null,chip:null};fbRender(1);track('feedback_open',{via});
-}
-function closeFeedback(why){fbEl.hidden=true;fbEl.innerHTML='';fbOpen=false;if(why)track('feedback_close',{why,step:fbData&&fbData.mood?(fbData.chip?3:2):1});}
-function sendFeedback(note){
-  const g=fbData,row={app:'snowman-breaker',version:BUILD,screen:String(g.screen).slice(0,40),mood:g.mood,chip:g.chip,note:note?note.slice(0,200):null,anon_id:UID.slice(0,40),platform:platform()};
-  track('feedback_send',{mood:g.mood,chip:g.chip,has_note:note?1:0,via:g.via});
-  if(g.chip)lsSet('sb_fb_chip',g.chip);
-  try{fetch(SB_URL+'/rest/v1/senior_feedback',{method:'POST',keepalive:true,headers:{apikey:SB_KEY,Authorization:'Bearer '+SB_KEY,'Content-Type':'application/json',Prefer:'return=minimal'},body:JSON.stringify(row)})
-    .then(r=>{if(!r.ok)stashFb(row);},()=>stashFb(row));}catch(e){stashFb(row);}
-  fbRender(4);setTimeout(()=>{if(fbOpen)closeFeedback();},2400);
-}
-function stashFb(row){try{const o=JSON.parse(lsGet('sb_fb_out')||'[]');o.push(row);lsSet('sb_fb_out',JSON.stringify(o.slice(-5)));}catch(e){}}
-function retryFb(){try{const o=JSON.parse(lsGet('sb_fb_out')||'[]');if(!o.length)return;lsSet('sb_fb_out','[]');
-  fetch(SB_URL+'/rest/v1/senior_feedback',{method:'POST',headers:{apikey:SB_KEY,Authorization:'Bearer '+SB_KEY,'Content-Type':'application/json',Prefer:'return=minimal'},body:JSON.stringify(o)}).then(r=>{if(!r.ok)lsSet('sb_fb_out',JSON.stringify(o));},()=>lsSet('sb_fb_out',JSON.stringify(o)));}catch(e){}}
-fbEl.addEventListener('click',e=>{
-  const b=e.target.closest('button');if(!b)return;sfx.click();
-  if(b.dataset.mood){fbData.mood=b.dataset.mood;fbRender(2);return;}
-  if(b.dataset.chip){fbData.chip=b.dataset.chip;fbRender(3);return;}
-  const a=b.dataset.act;
-  if(a==='later'){closeFeedback('later');return;}
-  if(a==='skipchip'){fbRender(3);return;}
-  if(a==='send'){const n=(document.getElementById('fbNote')||{}).value||'';sendFeedback(n.trim());return;}
-  if(a==='send0'){sendFeedback('');return;}
-  if(a==='close'){closeFeedback();return;}
-});
-fbEl.addEventListener('pointerdown',e=>e.stopPropagation());
 const UPG_COSTS=[1,1,1,1,1,2,2,3,3,4]; // 처음 다섯 칸은 원작대로 1개, 그 뒤로 숫자가 커진다
 const UPG={shot:{costs:UPG_COSTS,label:'샷 수'},ball:{costs:UPG_COSTS,label:'한 번에'},pocket:{costs:UPG_COSTS,label:'눈뭉치 주머니'},bag:{costs:UPG_COSTS,label:'구슬 주머니'}};
 const bagCap=()=>BASE_BAG+(save.bagLv||0);
@@ -377,15 +312,17 @@ const ITEM_KEYS=[];
 
 // ================= 사운드 =================
 let ac=null,bus=null;
-let acBroken=false,acCheck=0;
+let acBroken=false;
+// 소리 장치는 손가락이 닿는 순간(pointerdown·touchend·click)에만 만들고 깨운다 — 아이폰은 그 밖에서 만든 장치를 막음
+// 다른 앱에 갔다 오면 'running'이라고 해도 소리가 안 나는 아이폰 버그가 있어, 돌아온 뒤 첫 손길에 무조건 새로 만든다(공용 처방 11/19)
 function audio(){ if(document.visibilityState==='hidden')return;
-  if(ac&&acBroken){ try{ac.close();}catch(e){} ac=null;bus=null;bgmSrc=null;bgmGain=null;acBroken=false; } // 갇힌 소리 판은 버리고 손길 안에서 새로(iOS)
-  if(!ac){ try{ac=new (window.AudioContext||window.webkitAudioContext)();}catch(e){} }
-  if(ac&&ac.state!=='running'){ const a=ac; try{const pr=a.resume();if(pr&&pr.catch)pr.catch(()=>{});}catch(e){}
-    if(!acCheck)acCheck=setTimeout(()=>{acCheck=0;if(ac===a&&a.state!=='running'&&document.visibilityState==='visible'){acBroken=true;track('audio_rebuild',{state:a.state});}},500); }
+  if(ac&&(acBroken||ac.state==='closed')){ try{ac.close();}catch(e){} ac=null;bus=null;bgmSrc=null;bgmGain=null;acBroken=false;track('audio_rebuild',{}); }
+  if(!ac){ try{ac=new (window.AudioContext||window.webkitAudioContext)();}catch(e){ac=null;} }
+  if(!ac)return;
+  if(ac.state!=='running'){ try{const pr=ac.resume();if(pr&&pr.catch)pr.catch(()=>{});}catch(e){} }
+  try{const b=ac.createBuffer(1,1,22050),s0=ac.createBufferSource();s0.buffer=b;s0.connect(ac.destination);s0.start(0);}catch(e){} // 무음 한 점으로 잠금 풀기
   bgmStart(); }
-// 다시 들어왔을 때 소리가 안 나던 문제(Kookkai 님 테스트 2026-11-13): 손을 뗄 때·탭 때도 깨움
-['pointerup','touchend','click'].forEach(ev=>document.addEventListener(ev,()=>{if(ac&&ac.state!=='running')audio();},{passive:true}));
+['pointerdown','touchend','click'].forEach(ev=>document.addEventListener(ev,()=>{if(!ac||acBroken||ac.state!=='running')audio();},{capture:true,passive:true}));
 // 모든 소리는 부드러운 압축기 → 전체 볼륨을 거쳐 나감: 공이 많아 소리가 겹쳐도 찢어지지 않게(대표 지적 2026-11-12 "터질 때 거칠고 커")
 function out(){ if(bus)return bus; try{const c=ac.createDynamicsCompressor();c.threshold.value=-20;c.knee.value=18;c.ratio.value=6;c.attack.value=.003;c.release.value=.18;
   const m=ac.createGain();m.gain.value=1;c.connect(m).connect(ac.destination);bus=c;}catch(e){bus=ac.destination;} return bus; }
@@ -404,7 +341,7 @@ function noise(d,v=.15,hp=800,lp=0){
   s.buffer=b;s.connect(f).connect(g).connect(out());s.start(t);
 }
 // 앱이 뒤로 가면 소리를 멈추고, 돌아오면 다음 손길에서 다시 켬(audio())
-document.addEventListener('visibilitychange',()=>{try{if(ac){if(document.visibilityState==='hidden')ac.suspend();else ac.resume();}}catch(e){}});
+document.addEventListener('visibilitychange',()=>{try{if(document.visibilityState==='hidden'){if(ac)ac.suspend();}else if(ac)acBroken=true;}catch(e){}});
 // 배경음악: ElevenLabs로 만든 75초 곡(대표가 3개 중 1번 고름, 2026-11-12)을 끝·처음 1.5초 겹쳐 이음매 없이 돌림. 효과음보다 작게, 압축기 안 거침
 const BGM_VOL=.32;let bgmBuf=null,bgmSrc=null,bgmGain=null,bgmLoading=false;
 function bgmStart(){
@@ -592,7 +529,7 @@ let lobbyBtns=[],hudBtns=[],pauseBtns=[],menuBtn=[6,6,46,46],guarded=false;
 const inMission=()=>['aim','shooting','chance'].includes(state);
 const hitBtns=(arr,x,y)=>{for(const b of arr){ if(inRect(x,y,b.r)){b.fn();return true;} }return false;};
 cv.addEventListener('pointerdown',e=>{
-  audio();if(!guarded){guarded=true;guardBack();}
+  if(!guarded){guarded=true;guardBack();}
   const [x,y]=toLogic(e);
   if(!firstTouch){firstTouch=true;track('first_touch',{since_open_s:Math.round((Date.now()-T0)/1000)});}
   if(adBusy||buyBusy)return;
@@ -633,7 +570,6 @@ function tryStart(i){ // 도전권이 있어야 시작
 let lastBack=0;
 // 뒤로 가기 한 번 = 한 단계. 처리했으면 true, 앱을 닫아도 되면 false
 function handleBack(){
-  if(fbOpen){closeFeedback('back');return true;}
   if(paused){saveResumeNow();return false;}          // 잠깐 쉬기 중 한 번 더 → 이어 하기 저장하고 닫기
   if(inMission()){openPause('back');return true;}
   if(state==='win'||state==='lose'){go('lobby');return true;}
@@ -669,7 +605,7 @@ function resumeMission(){
   setMission(r.m);
   groups=r.groups;orbs=r.orbs;balls=[];parts=[];texts=[];corpses=[];
   ({shotsLeft,maxShots,ballsPerShot,ballBase,pocketCap,pocketGot,chipsRun,killedTotal,totalHP,shotsFired,bossSeen,bossDown,chanceUsed,lastShotWarned}=r);
-  shooterX=targetX=r.shooterX;legend=r.legend;matchStartT=Date.now();
+  shooterX=targetX=r.shooterX;legend=r.legend;matchStartT=Date.now();chipShown=chipsRun;flyers.length=0;
   bossG=groups.find(g=>g.boss)||null;if(legend)legend.group=groups.find(g=>g.legend)||null;
   equip=[];bowlLeft=0;bowlArmed=false;legendFx=null;slowmo=0;bossFreeze=0;combo=0;
   resumeData=r;banner={txt:'이어서 해요!',t:0};sfx.wave();state='aim';paused=false;
@@ -929,29 +865,18 @@ function finishMatch(win){
   track('match_complete',{mission:curMission+1,result:win?'win':'lose',first_clear:first?1:0,shots_left:shotsLeft,shots_fired:shotsFired,killed:killedTotal,total:totalHP,
     boss_hp_left:bossG?bossG.hp:0,chips:chipsRun,legend:legend?(legend.caught?'caught':legend.fled?'fled':legend.spawned?'missed':'none'):'none',chance_used:chanceUsed?1:0,
     duration_s:Math.round((Date.now()-matchStartT)/1000),match_no:save.plays});
-  if(!save.fbAsked)setTimeout(()=>{if((state==='win'||state==='lose')&&!fbOpen&&!save.fbAsked){save.fbAsked=true;persist();openFeedback('first_round');}},1600);
-  if(PT_ON&&window.PT)ptAfterMatch(win);
-}
-// 테스터 링크에서만: 결과 화면에서 짧은 순간 질문(한 판에 최대 3개, 1분 간격)
-let ptN=0;
-function ptAfterMatch(win){
-  ptN++;const ctx={mission:curMission+1,result:win?'win':'lose',n:ptN};
-  const fled=legend&&legend.fled;
-  if(fled)PT.pulse('legend_fled',{q:'전설의 고수가 도망갔을 때 기분은?',opts:['아깝다, 또 잡고 싶다','별 느낌 없다','짜증 난다'],delay:2600,ctx});
-  else if(ptN===2)PT.pulse('difficulty',{q:'방금 판, 쉬웠나요 어려웠나요?',opts:['너무 쉬웠다','딱 좋았다','조금 어려웠다','너무 어려웠다'],delay:2600,ctx});
-  else if(ptN>=4)PT.pulse('want_more',{q:'지금, 한 판 더 하고 싶나요?',opts:['더 하고 싶다','그저 그렇다','그만하고 싶다'],delay:2600,ctx});
 }
 function winNow(){sfx.wave();finishMatch(true);}
 function loseNow(){sfx.lose();finishMatch(false);}
 function offerChance(reason){
   chanceReason=reason;
   if(chanceUsed){loseNow();return;}
-  if(save.freeRevUsed&&!save.lifetime&&!adReady('revive')&&!everUpg()){loseNow();return;} // 부활할 길이 없으면 바로 결과로
+  const canFree=!save.freeRevUsed||save.lifetime,canAd=adReady('revive'),canChips=everUpg()&&save.chips>=3;
+  if(!canFree&&!canAd&&!canChips){loseNow();return;} // 누를 수 있는 부활이 없으면 바로 결과로
   state='chance';endT=t;sfx.full();track('chance_offer',{reason,mission:curMission+1});
 }
-function todayKey(){const d=new Date();return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate();}
 function useChance(kind){
-  chanceUsed=true;const free=save.freeDay!==todayKey();if(free){save.freeDay=todayKey();persist();}
+  chanceUsed=true;
   if(kind==='cocoa'){shotsLeft+=3;texts.push({x:W/2,y:FLOOR-60,txt:'핫초코 부활! 샷 +3',life:1.8,c:'#ffd23f',big:true});}
   if(kind==='friend'){ballsPerShot+=2;shotsLeft+=1;texts.push({x:W/2,y:FLOOR-60,txt:'친구 찬스! 눈뭉치 +2, 샷 +1',life:1.8,c:'#ffd23f',big:true});}
   if(kind==='shovel'){for(const g of groups)if(!g.legend)g.tdy-=STEP*3;shotsLeft+=1;texts.push({x:W/2,y:FLOOR-60,txt:'눈삽 찬스! 전부 3칸 뒤로',life:1.8,c:'#ffd23f',big:true});}
@@ -1173,7 +1098,7 @@ function drawAim(){
     x+=dx*3;y+=dy*3;len+=3;segLen[seg]+=3;
     let hit=false;
     if(x<BR){x=BR;dx=-dx;hit=true;}if(x>W-BR){x=W-BR;dx=-dx;hit=true;}if(y<FIELD_TOP+BR){y=FIELD_TOP+BR;dy=-dy;hit=true;}
-    if(!bowlArmed)for(const g of groups){if(g.born<0||g.fleeing)continue;const [d,p]=groupDist(g,x,y);if(d<g.r+BR){const nx=(x-p[0])/d,ny=(y-p[1])/d,vn=dx*nx+dy*ny;if(vn<0){dx-=2*vn*nx;dy-=2*vn*ny;}hit=true;break;}}
+    if(!bowlArmed)for(const g of groups){if(g.born<0||g.fleeing)continue;const [d,p]=groupDist(g,x,y);if(d<g.r+BR){const dd=d||1,nx=(x-p[0])/dd,ny=(y-p[1])/dd,vn=dx*nx+dy*ny;if(vn<0){dx-=2*vn*nx;dy-=2*vn*ny;}hit=true;break;}}
     if(y>FLOOR)break;
     if(seg===1&&segLen[1]>70)break;   // 반사 후 짧게만
     if(hit){if(seg===1)break;pts.push([x,y]);seg=1;segLen[1]=0;}
@@ -1245,7 +1170,7 @@ function drawSpeaker(x,y,on){ // 글을 몰라도 보이게: 스피커 + 소리 
 }
 function drawPause(){
   pauseBtns=[];fullRect('rgba(8,10,25,.78)');
-  ctx.fillStyle='#2a3150';roundRect(ctx,24,108,W-48,540,22);ctx.fill();
+  ctx.fillStyle='#2a3150';roundRect(ctx,24,108,W-48,476,22);ctx.fill();
   txt('잠깐 쉬기',W/2,148,30,'#fff','center');
   txt(`미션 ${curMission+1}/${CH1_COUNT} · ${MISSION.name} · 남은 샷 ${shotsLeft}`,W/2,182,16,'#aab3d8','center');
   const B=[['계속하기','#ffd23f','#3a2a00',()=>{closePause();sfx.click();track('pause_action',{action:'resume'});}],
@@ -1262,7 +1187,6 @@ function drawPause(){
     drawSpeaker(r[0]+30,r[1]+r[3]/2,on);txt(l,r[0]+r[2]/2+18,r[1]+19,19,'#fff','center');txt(on?'켜짐':'꺼짐',r[0]+r[2]/2+18,r[1]+40,14,on?'#9dffcf':'#ffb0c0','center');
     pauseBtns.push({r,fn});});
   txt('나가도 모은 구슬은 가져가요',W/2,556,15,'#8a93c0','center');
-  const fr=[56,580,W-112,50];ctx.strokeStyle='rgba(255,255,255,.25)';ctx.lineWidth=2;roundRect(ctx,fr[0],fr[1],fr[2],fr[3],14);ctx.stroke();txt('만든 사람에게 한마디 ›',W/2,fr[1]+26,18,'#dfe4ff','center');pauseBtns.push({r:fr,fn:()=>openFeedback('pause')});
 }
 const flyers=[];let chipBump=-9,walletBump=-9;
 function fly(x0,y0,x1,y1,delay,onEnd,r){flyers.push({x0,y0,x1,y1,t0:t+(delay||0),d:.55,onEnd,r:r||10});}
@@ -1502,7 +1426,6 @@ function drawMap(){
   lobbyBtns.push({r:[12,cy,W-24,ch],fn:()=>{sfx.click();if(/ch2/.test(location.hash)){setMission(CH2_TEST);go('lobby');}else openTeaser('map');}});
   if(save.lifetime)drawTickets(W/2,660,false);
   else if(!ticketProtected()){drawTickets(W/2-62,660,false);txt(tickets()>=TICKET_MAX?'도전권 가득':`+1까지 ${ticketWait()}`,W/2+68,660,15,'#c7cdf0');}
-  const fr=[60,672,W-120,30];txt('만든 사람에게 한마디 ›',W/2,fr[1]+15,16,'#aab3d8','center');lobbyBtns.push({r:fr,fn:()=>openFeedback('map')});
 }
 // 쿠키 영상: 골목 챕터를 다 깨면 다음 무대와 더 센 보스를 살짝 보여 준다
 let teaserT=0;
@@ -1662,7 +1585,6 @@ try{document.fonts.load('20px Jua','눈사람').then(()=>{bgCanvas=null;});}catc
     track('title_view',{state:loadResume()?'resume':save.plays?'returning':'new'});
   },300);
   if(PT_ON&&window.PT)PT.init({game:'snowman-breaker',build:BUILD,lang:'ko',endpoint:SB_URL,key:SB_KEY,maxPulses:3,gapMs:60000,strings:{thanks:'고마워요.',skip:'×'}});
-  setTimeout(retryFb,3000);
   setTimeout(()=>{try{window.SBRestore('boot');}catch(e){}},400);
 })();
 requestAnimationFrame(loop);

@@ -38,7 +38,6 @@
 | 결제 | `purchase_start` / `purchase_done` / `purchase_fail` (평생권, 파는 자리) · `purchase_grant` (지급: buy·pending·restore) · `purchase_revoked` (환불돼 회수) · `ticket_wait` (도전권 없음 창에서 '내일 다시') | where: no_ticket / teaser, via, err |
 | 설정 | `sound_toggle` (잠깐 쉬기의 음악·효과음 버튼) | kind: bgm / sfx, to: on/off |
 | 예고 | `teaser_view` (2챕터 쿠키 영상) | via: clear(5번 첫 클리어) / map(잠긴 카드) |
-| 의견 | `feedback_open` / `feedback_send` / `feedback_close` | via, mood, chip, has_note / why, step |
 
 ## 퍼널 (첫날)
 app_open → loading_complete → title_view → title_play → first_action → match_start → match_complete(1판) → rematch / 다음 미션 → match_complete(3판, 마케팅 '진짜 유저')
@@ -50,8 +49,8 @@ app_open → loading_complete → title_view → title_play → first_action →
 - 진짜 유저: `match_complete` 중 match_no ≥ 3
 - 다음 날 재방문: `app_open` 중 day = 1
 
-## 선배님 한마디
-Supabase `public.senior_feedback` (app = `snowman-breaker`). 첫 판이 끝나면 한 사람에게 한 번만 여쭙고, 미션 고르는 화면·잠깐 쉬기 화면 아래 "만든 사람에게 한마디"로 언제든 열 수 있습니다.
+## 손님 의견 받기 — 없음
+2026-11-22 대표 지시로 「선배님 한마디」·「만든 사람에게 한마디」·결과 화면 말풍선 질문을 모두 뺐습니다(커밋 이후 빌드부터). 게관위에 낸 빌드(태그 grac-submitted-20261120)에는 아직 들어 있습니다.
 
 ## 테스트 기록
-테스터 링크(`?t=이름`, PD는 `?dev`)일 때만 playtest-kit이 켜져 `playtest_log`(game = `snowman-breaker`)에 화면·판 기록을 남깁니다. 토스 실제 유저 기록은 토스 분석으로만 봅니다.
+테스터 링크(`?t=이름`, PD는 `?dev`)일 때만 playtest-kit이 켜져 `playtest_log`(game = `snowman-breaker`)에 화면·판 기록(행동만, 질문 없음)을 남깁니다. 토스 실제 유저 기록은 토스 분석으로만 봅니다.
