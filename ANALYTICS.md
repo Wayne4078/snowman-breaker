@@ -35,7 +35,7 @@
 | 구슬 안내 | `chip_tip_view` (판 중 처음 구슬을 주웠을 때 큰 띠 한 번) | mission |
 | 소리 | `audio_rebuild` (iOS에서 소리 판이 멈춰 다음 손길에 새로 만듦) | state |
 | 구슬 안내 | `upgrade_nudge` (첫 업그레이드 전 시작을 누르면 한 번 "먼저 키우고 가요") | mission, chips |
-| 결제 | `purchase_start` / `purchase_done` / `purchase_fail` (평생권, 파는 자리) · `purchase_grant` (지급: buy·pending·restore) · `purchase_revoked` (환불돼 회수) · `ticket_wait` (도전권 없음 창에서 '내일 다시') | where: no_ticket / teaser, via, err |
+| 결제 | `purchase_start` / `purchase_done` / `purchase_fail` (평생권, 파는 자리) · `purchase_grant` (지급: buy·pending·restore) · `purchase_grant_fail` (폰에 저장 못 해 지급 실패 — 토스가 다음에 다시 줌) · `purchase_revoked` (환불돼 회수) · `ticket_wait` (도전권 없음 창에서 '내일 다시') | where: no_ticket / teaser, via, err |
 | 설정 | `sound_toggle` (잠깐 쉬기의 음악·효과음 버튼) | kind: bgm / sfx, to: on/off |
 | 예고 | `teaser_view` (2챕터 쿠키 영상) | via: clear(5번 첫 클리어) / map(잠긴 카드) |
 
@@ -53,4 +53,8 @@ app_open → loading_complete → title_view → title_play → first_action →
 2026-11-22 대표 지시로 「선배님 한마디」·「만든 사람에게 한마디」·결과 화면 말풍선 질문을 모두 뺐습니다(커밋 이후 빌드부터). 게관위에 낸 빌드(태그 grac-submitted-20261120)에는 아직 들어 있습니다.
 
 ## 테스트 기록
-테스터 링크(`?t=이름`, PD는 `?dev`)일 때만 playtest-kit이 켜져 `playtest_log`(game = `snowman-breaker`)에 화면·판 기록(행동만, 질문 없음)을 남깁니다. 토스 실제 유저 기록은 토스 분석으로만 봅니다.
+**웹 시험판(`npm run build:web`)에서만**, 테스터 링크(`?t=숫자`, PD는 `?dev`)일 때 playtest-kit v2가 켜져 `playtest_log`(game = `snowman-breaker`)에 화면·판 기록(행동만, 질문 없음)을 남깁니다. 토스 실제 유저 기록은 토스 분석으로만 봅니다. 토스 출시판(`npm run build`)에는 테스트 기록이 켜지지 않습니다.
+
+## 저장·이어 하기 (2026-11-22 Codex 검수 반영)
+- `save_fail` — 폰 저장이 실패함(한 번만)
+- `resume_drop` — 깨진 이어 하기 기록을 버리고 새로 시작

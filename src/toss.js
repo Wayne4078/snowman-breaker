@@ -70,13 +70,14 @@ window.SBToss = {
   },
   // 보상형 광고: 불러와서 바로 보여 주고, 끝까지 보면 done(true)
   showAd(adGroupId, done) {
-    let finished = false, rewarded = false;
-    const end = (ok) => { if (finished) return; finished = true; done(ok); };
+    let finished = false, rewarded = false, showing = false, timer = null, unsub = null;
+    const end = (ok) => { if (finished) return; finished = true; clearTimeout(timer); try { unsub && unsub(); } catch (e) {} done(ok); };
     try {
-      loadFullScreenAd({
+      unsub = loadFullScreenAd({
         options: { adGroupId },
         onEvent: (e) => {
-          if (e.type !== 'loaded') return;
+          if (e.type !== 'loaded' || finished || showing) return; // 끝난 요청·이미 보여 주는 중이면 늦은/두 번째 loaded 무시(Codex 11)
+          showing = true;
           showFullScreenAd({
             options: { adGroupId },
             onEvent: (ev) => {
@@ -90,7 +91,7 @@ window.SBToss = {
         onError: () => end(false),
       });
     } catch (e) { end(false); }
-    setTimeout(() => end(rewarded), 90000); // 안전장치
+    timer = setTimeout(() => end(rewarded), 90000); // 안전장치
   },
 };
 

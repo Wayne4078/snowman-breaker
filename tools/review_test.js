@@ -30,4 +30,7 @@ ok('이긴뒤_다음미션',R.next);
 // 6 봇으로 1번 미션 한 판 끝까지(오류 없이)
 R.play=await p.evaluate(()=>{save.shotLv=3;save.ballLv=3;setMission(0);startMission(0);for(let s=0;s<60&&(state==='aim'||state==='chance');s++){for(let k=0;k<200&&banner;k++)update(1/60);if(state==='chance'){useChance('cocoa');continue;}const g=groups.find(g=>g.born>0)||bossG;if(!g)break;const [x,y]=labelPos(g);let dx=x-shooterX,dy=Math.min(-20,y-(FLOOR-6)),l=Math.hypot(dx,dy);fire([dx/l,dy/l]);for(let k=0;k<1200&&state==='shooting';k++)update(1/30);}return state;});
 R.play_ok=['win','lose'].includes(R.play);
-console.log(JSON.stringify(R),'errs',JSON.stringify(errs));await b.close();})();
+console.log(JSON.stringify(R),'errs',JSON.stringify(errs));await b.close();
+// 하나라도 실패·오류면 실패 코드로 끝냄(Codex 12)
+const fails=Object.entries(R).filter(([k,v])=>v==='실패').map(([k])=>k);if(!R.play_ok)fails.push('play');if(errs.length)fails.push('errs');
+if(fails.length){console.error('실패: '+fails.join(', '));process.exit(1);}console.log('모두 통과');})().catch(e=>{console.error(e);process.exit(1);});

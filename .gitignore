@@ -3,3 +3,4 @@ dist/
 *.ait
 tools/.chars.txt
 .DS_Store
+dist-web/

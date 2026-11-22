@@ -6,7 +6,9 @@
     "font": "python3 tools/subset_font.py",
     "build": "python3 tools/subset_font.py && vite build",
     "ait": "npm run build && ait build",
-    "dev": "vite"
+    "dev": "vite",
+    "build:web": "python3 tools/subset_font.py && vite build --mode web",
+    "check": "node tools/check_release.js dist"
   },
   "keywords": [],
   "author": "",

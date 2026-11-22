@@ -17,22 +17,21 @@ canvas{display:block;position:fixed;inset:0}
 <body>
 <canvas id="c"></canvas>
 <script>
-// playtest-kit v1 (테스터 링크에서만 켬)
+/* playtest-kit v2 (2026-11-22 Codex 검수 반영): 행동 기록만 — 말풍선·설문 코드 없음, 테스터는 ?t=숫자만, 기기 정보·referrer 안 보냄 */
 (function(){
-  var C = null, Q = [], timer = null, sess = Math.random().toString(36).slice(2, 10), t0 = Date.now();
-  var pulsesShown = 0, lastPulse = -1e9, asked = {}, lastKey = "", lastData = null, bubble = null, hideT = null;
+  var C = null, Q = [], timer = null, sess = Math.random().toString(36).slice(2, 10), t0 = Date.now(), lastKey = "", lastData = null;
   function ls(k, v){ try{ if(v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); }catch(e){ return null; } }
   function tester(){
-    var m = /[?&#]t=([^&#]+)/.exec(location.search + location.hash), t;
-    if(m){ t = decodeURIComponent(m[1]).slice(0, 30); ls("pt_tester", t); }
+    var s = location.search + location.hash, m = /[?&#]t=(\d{1,6})(?=[&#]|$)/.exec(s), t;
+    if(m){ t = "t" + m[1]; ls("pt_tester", t); }
     t = t || ls("pt_tester");
-    if(!t){ t = "anon-" + Math.random().toString(36).slice(2, 7); ls("pt_tester", t); }
-    if(/[?&#]dev\b/.test(location.search + location.hash) || document.documentElement.classList.contains("dev")) t = "dev:" + t;
+    if(!t || !/^(t\d{1,6}|anon-[a-z0-9]{5})$/.test(t)){ t = "anon-" + Math.random().toString(36).slice(2, 7); ls("pt_tester", t); }
+    if(/[?&#]dev\b/.test(s)) t = "dev:" + t;
     return t;
   }
   function row(kind, key, data){
-    return {game:C.game, build:C.build, lang:C.lang, tester:C.tester, session:sess, kind:kind,
-            key:(key || "").slice(0, 60), t_ms:Date.now() - t0, data:data || null};
+    var d = data || null; try{ if(d && JSON.stringify(d).length > 8000) d = {truncated:1}; }catch(e){ d = null; }
+    return {game:C.game, build:C.build, lang:C.lang, tester:C.tester, session:sess, kind:kind, key:(key || "").slice(0, 60), t_ms:Date.now() - t0, data:d};
   }
   function push(r){ Q.push(r); if(!timer) timer = setTimeout(flush, 8000); }
   function send(rows, beacon){
@@ -44,34 +43,20 @@ canvas{display:block;position:fixed;inset:0}
         body:body}).then(function(r){ return r.ok; }, function(){ return false; });
     }catch(e){ return Promise.resolve(false); }
   }
-  function stash(rows){ try{ var o = JSON.parse(ls("pt_outbox") || "[]"); ls("pt_outbox", JSON.stringify(o.concat(rows).slice(-300))); }catch(e){} }
+  function stash(rows){ try{ var o = JSON.parse(ls("pt_outbox") || "[]"); if(!Array.isArray(o)) o = []; ls("pt_outbox", JSON.stringify(o.concat(rows).slice(-300))); }catch(e){} }
   function flush(beacon){
     clearTimeout(timer); timer = null;
     var rows = Q.splice(0);
-    try{ var o = JSON.parse(ls("pt_outbox") || "[]"); if(o.length){ rows = o.concat(rows); ls("pt_outbox", "[]"); } }catch(e){}
+    try{ var o = JSON.parse(ls("pt_outbox") || "[]"); if(Array.isArray(o) && o.length){ rows = o.concat(rows); ls("pt_outbox", "[]"); } }catch(e){}
     if(!rows.length) return Promise.resolve(true);
     return send(rows, beacon).then(function(ok){ if(!ok) stash(rows); return ok; });
   }
-  function css(){
-    if(document.getElementById("pt-css")) return;
-    var s = document.createElement("style"); s.id = "pt-css";
-    s.textContent = ".pt-bub{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));translate:-50% 12px;width:min(92vw,400px);box-sizing:border-box;z-index:9000;"
-      + "background:var(--pt-bg,#F3ECDD);color:var(--pt-ink,#2A241C);border-radius:18px;padding:14px 16px 12px;box-shadow:0 10px 34px rgba(0,0,0,.45);opacity:0;transition:opacity .45s ease,translate .45s ease;font:inherit}"
-      + ".pt-bub.on{opacity:1;translate:-50% 0}.pt-q{margin:0 26px 10px 0;font-size:16px;line-height:1.4}"
-      + ".pt-x{position:absolute;right:8px;top:6px;width:32px;height:32px;border:0;background:none;color:inherit;opacity:.5;font-size:18px;cursor:pointer}"
-      + ".pt-opts{display:flex;flex-wrap:wrap;gap:7px}.pt-o{border:1px solid rgba(42,36,28,.35);background:transparent;color:inherit;border-radius:999px;padding:9px 13px;font:inherit;font-size:14.5px;cursor:pointer;min-height:40px}"
-      + ".pt-o:active{background:rgba(42,36,28,.12)}.pt-thx{margin:0;font-size:15px;opacity:.8}"
-      + "@media (prefers-reduced-motion:reduce){.pt-bub{transition:none}}";
-    document.head.appendChild(s);
-  }
-  function close(){ if(!bubble) return; var b = bubble; bubble = null; clearTimeout(hideT); b.classList.remove("on"); setTimeout(function(){ b.remove(); }, 500); }
   var PT = {
     init:function(o){
-      C = {game:o.game, build:o.build || "", lang:o.lang || document.documentElement.lang || "", endpoint:o.endpoint, key:o.key,
-           maxPulses:o.maxPulses || 3, gapMs:o.gapMs === undefined ? 180000 : o.gapMs, linger:o.linger || 14000,
-           S:Object.assign({skip:"×", thanks:"고마워요."}, o.strings || {})};
+      if(C) return C.tester;
+      C = {game:o.game, build:o.build || "", lang:o.lang || document.documentElement.lang || "", endpoint:o.endpoint, key:o.key};
       C.tester = tester();
-      push(row("start", "start", {ua:navigator.userAgent.slice(0, 120), w:innerWidth, h:innerHeight, ref:document.referrer.slice(0, 80)}));
+      push(row("start", "start", {w:innerWidth, h:innerHeight}));
       flush();
       var leave = function(){ Q.push(row("exit", lastKey, {last:lastData, visible_s:Math.round((Date.now() - t0) / 1000)})); flush(true); };
       document.addEventListener("visibilitychange", function(){ if(document.visibilityState === "hidden") leave(); });
@@ -79,44 +64,19 @@ canvas{display:block;position:fixed;inset:0}
       return C.tester;
     },
     event:function(key, data){ if(!C) return; lastKey = key; lastData = data || null; push(row("event", key, data)); },
-    pulse:function(key, o){
-      if(!C || asked[key] || pulsesShown >= C.maxPulses || Date.now() - lastPulse < C.gapMs) return false;
-      asked[key] = 1;
-      setTimeout(function(){
-        if(bubble || document.visibilityState === "hidden") return;
-        css(); pulsesShown++; lastPulse = Date.now();
-        var b = document.createElement("div"); b.className = "pt-bub"; b.setAttribute("role", "dialog"); b.setAttribute("aria-live", "polite");
-        var q = document.createElement("p"); q.className = "pt-q"; q.textContent = o.q; b.appendChild(q);
-        var x = document.createElement("button"); x.type = "button"; x.className = "pt-x"; x.textContent = C.S.skip; x.setAttribute("aria-label", "skip");
-        x.onclick = function(){ push(row("pulse", key, {skipped:1, ctx:o.ctx || null})); close(); }; b.appendChild(x);
-        var w = document.createElement("div"); w.className = "pt-opts";
-        o.opts.forEach(function(t, i){
-          var btn = document.createElement("button"); btn.type = "button"; btn.className = "pt-o"; btn.textContent = t;
-          btn.onclick = function(ev){
-            ev.stopPropagation();
-            push(row("pulse", key, {a:t, i:i, ms:Date.now() - lastPulse, ctx:o.ctx || null})); flush();
-            b.innerHTML = ""; var th = document.createElement("p"); th.className = "pt-thx"; th.textContent = C.S.thanks; b.appendChild(th);
-            clearTimeout(hideT); hideT = setTimeout(close, 900);
-          };
-          w.appendChild(btn);
-        });
-        b.appendChild(w); document.body.appendChild(b); bubble = b;
-        requestAnimationFrame(function(){ b.classList.add("on"); });
-        hideT = setTimeout(function(){ push(row("pulse", key, {ignored:1, ctx:o.ctx || null})); close(); }, C.linger);
-      }, o.delay || 0);
-      return true;
-    },
-    survey:function(key, answers){ if(!C) return Promise.resolve(false); Q.push(row("survey", key, answers)); return flush(); },
     flush:flush,
     tester:function(){ return C && C.tester; },
-    closeBubble:close
+    closeBubble:function(){}
   };
   window.PT = PT;
 })();
 </script>
 <script>
 // ================= 기본 설정 =================
-const BUILD='1.0.0';
+const BUILD='1.0.1';
+// 빌드 대상(vite.config.js가 채움): 'release' = 토스 출시판(기본 vite build), 'web' = 웹 시험판(vite build --mode web·개발 서버) — 바꾸지 못했으면 release로 봄
+const SB_TARGET='__SB_TARGET__';
+const WEB_TEST=SB_TARGET==='web'; // 가짜 결제·가짜 광고·#ch2·#events·테스트 기록은 웹 시험판에서만
 const W=360,H=700;
 const FIELD_TOP=56, FLOOR=560;
 const BR=6.5, SPEED=600;
@@ -130,13 +90,13 @@ const PLAT={
   T:()=>window.SBToss&&window.SBToss.env!=='web'?window.SBToss:null,
   name(){return this.T()?'toss':'web';},
   topInset(){try{if(!this.T())return 0;const v=window.SBToss.topInset&&window.SBToss.topInset();return (v>0?v:0)+40;}catch(e){return 0;}}, // 토스 캡슐은 SafeArea.top 바로 아래 약 35px에 떠 있음 → +40(파크골프 v71과 같은 처방, 2026-11-15 우체통)
-  adOk(slot){const T=this.T();return T?!!(AD_GROUPS[slot]&&T.adsSupported&&T.adsSupported()):true;},
+  adOk(slot){const T=this.T();return T?!!(AD_GROUPS[slot]&&T.adsSupported&&T.adsSupported()):WEB_TEST;},
   showAd(slot,done){const T=this.T();if(T){T.showAd(AD_GROUPS[slot],done);return true;}return false;},
   log(name,p){try{window.SBToss&&window.SBToss.log(name,p);}catch(e){}},
   close(){const T=this.T();if(T){T.close();return true;}return false;},
   // 결제: 토스는 인앱 결제, 웹 시험판은 가짜 결제(돈 안 나감) — 원스토어판은 여기만 갈아 끼움
-  canBuy(){const T=this.T();return T?!!(T.iapSupported&&T.iapSupported()):true;},
-  buy(done){const T=this.T();if(T){T.buy(LIFETIME_SKU,grantLifetime,done);return;}fakeBuy(done);},
+  canBuy(){const T=this.T();return T?!!(T.iapSupported&&T.iapSupported()):WEB_TEST;}, // 출시판은 토스를 확인 못 하면 결제를 숨김
+  buy(done){const T=this.T();if(T){T.buy(LIFETIME_SKU,grantLifetime,done);return;}if(WEB_TEST){fakeBuy(done);return;}done(false,{code:'NO_PLATFORM'});},
   restore(cb){const T=this.T();if(!T||!T.restore){cb(null);return;}T.restore(LIFETIME_SKU,grantLifetime).then(cb,()=>cb(null));},
 };
 function resize(){
@@ -156,8 +116,31 @@ function fullRect(col){ctx.fillStyle=col;ctx.fillRect(VL(),VT(),VR()-VL(),VB()-V
 
 // ================= 저장 =================
 let save={chips:0,shotLv:0,ballLv:0,pocketLv:0,bagLv:0,luckLv:0,bait:false,legends:{},equipLegend:null,seenLegend:false,cleared:{},mission:0,plays:0};
-try{const s2=JSON.parse(localStorage.getItem('snow_save_v2')||'null');if(s2)save=Object.assign(save,s2);}catch(e){}
-function persist(){try{localStorage.setItem('snow_save_v2',JSON.stringify(save));}catch(e){}}
+const SAVE_DEF=JSON.parse(JSON.stringify(save));
+// 저장값 검사: 깨진 칸만 기본값으로 되돌리고 나머지 진행·평생권은 살림(Codex 3)
+function cleanSave(o){
+  const d=JSON.parse(JSON.stringify(SAVE_DEF));if(!o||typeof o!=='object'||Array.isArray(o))return d;
+  const r=Object.assign(d,o);
+  const int=(v,lo,hi,def)=>{v=Math.floor(+v);return Number.isFinite(v)?Math.max(lo,Math.min(hi,v)):def;};
+  const obj=v=>v&&typeof v==='object'&&!Array.isArray(v);
+  r.chips=int(r.chips,0,1e6,0);for(const k of ['shotLv','ballLv','pocketLv','bagLv'])r[k]=int(r[k],0,10,0);
+  r.luckLv=int(r.luckLv,0,100,0);r.mission=int(r.mission,0,CH1_COUNT_SAFE-1,0);r.plays=int(r.plays,0,1e9,0);
+  if(!obj(r.cleared))r.cleared={};if(!obj(r.legends))r.legends={};
+  for(const k in r.legends)r.legends[k]=int(r.legends[k],0,100,0);
+  if(r.equipLegend!==null&&!(r.equipLegend in r.legends&&r.legends[r.equipLegend]>0))r.equipLegend=null;
+  r.bait=!!r.bait;r.lifetime=r.lifetime===true;
+  if(r.tickets!==undefined){r.tickets=int(r.tickets,0,5,5);r.ticketAt=int(r.ticketAt,0,8.64e15,Date.now());}
+  return r;
+}
+const CH1_COUNT_SAFE=5;
+try{const s2=JSON.parse(localStorage.getItem('snow_save_v2')||'null');if(s2)save=cleanSave(s2);}catch(e){}
+let saveFailWarned=false;
+// 저장하고 다시 읽어 확인 — 실패하면 false(평생권 지급은 이 값으로 성공 여부를 정함, Codex 1)
+function persist(){
+  let ok=false;try{const j=JSON.stringify(save);localStorage.setItem('snow_save_v2',j);ok=localStorage.getItem('snow_save_v2')===j;}catch(e){ok=false;}
+  if(!ok&&!saveFailWarned){saveFailWarned=true;try{track('save_fail',{});}catch(e){}}
+  return ok;
+}
 
 // ================= 도전권(입장권) =================
 // 지면 1장 줄고, 이기면 그대로(캔디크러시식). 30분마다 1장, 최대 5장. 골목 1번을 처음 깨기 전까지는 줄지 않음(첫 손님 보호)
@@ -167,6 +150,7 @@ function tickets(){
   if(save.lifetime)return TICKET_MAX;
   const now=Date.now();
   if(save.tickets>=TICKET_MAX){save.ticketAt=now;return save.tickets;}
+  if(save.ticketAt>now){save.ticketAt=now;persist();} // 폰 시계를 뒤로 돌렸으면 지금부터 다시 30분(Codex 8)
   const n=Math.floor((now-save.ticketAt)/TICKET_MS);
   if(n>0){save.tickets=Math.min(TICKET_MAX,save.tickets+n);save.ticketAt+=n*TICKET_MS;if(save.tickets>=TICKET_MAX)save.ticketAt=now;persist();}
   return save.tickets;
@@ -192,8 +176,12 @@ const LIFETIME_SKU='ait.0000098275.434df5e1.7c22044cca.4483647131',LIFETIME_PRIC
 let buyBusy=null,buyMsg=null;
 // 지급: 결제 직후·밀린 주문·되살리기 모두 여기 한 곳 — 같은 주문을 두 번 받아도 문제없음
 function grantLifetime(orderId,via){
-  const fresh=!save.lifetime;
-  save.lifetime=true;save.lifetimeOrder=orderId||save.lifetimeOrder||null;persist();
+  const fresh=!save.lifetime,prevOrder=save.lifetimeOrder;
+  save.lifetime=true;save.lifetimeOrder=orderId||save.lifetimeOrder||null;
+  if(!persist()){ // 폰에 못 남기면 지급 실패로 돌려줌 → 토스가 완료 처리하지 않고 다음에 다시 지급(Codex 1)
+    if(fresh){save.lifetime=false;save.lifetimeOrder=prevOrder;}
+    track('purchase_grant_fail',{via});return false;
+  }
   if(fresh){track('purchase_grant',{via,sku:'lifetime'});iapLedger(orderId,via);}
   return true;
 }
@@ -205,19 +193,24 @@ function iapLedger(orderId,kind){
 }
 function buyLifetime(where){
   if(buyBusy||save.lifetime)return;
-  buyBusy={t0:t,where};track('purchase_start',{where});
+  const me=buyBusy={t0:t,where};track('purchase_start',{where});
+  setTimeout(()=>{if(buyBusy===me){buyBusy=null;buyMsg={t0:t,txt:'결제 확인이 늦어지고 있어요',sub:'결제됐다면 앱을 다시 열 때 받아와요'};track('purchase_fail',{where,err:'timeout'});}},120000); // 응답이 끝내 안 오면 화면이 막히지 않게
   PLAT.buy((ok,info)=>{
-    buyBusy=null;
-    if(ok||save.lifetime){grantLifetime(info&&info.orderId,'buy');noTicket=false;sfx.get();buyMsg={t0:t,txt:'평생권을 받았어요!',sub:'이제 도전권 걱정 없이 하세요'};track('purchase_done',{where});}
+    if(buyBusy!==me&&buyBusy)return;buyBusy=null;
+    if(ok&&!save.lifetime&&!grantLifetime(info&&info.orderId,'buy')){buyMsg={t0:t,txt:'평생권을 폰에 저장하지 못했어요',sub:'앱을 다시 열면 다시 받아와요'};track('purchase_fail',{where,err:'save'});return;}
+    if(ok||save.lifetime){noTicket=false;sfx.get();buyMsg={t0:t,txt:'평생권을 받았어요!',sub:'이제 도전권 걱정 없이 하세요'};track('purchase_done',{where});}
     else{buyMsg={t0:t,txt:'결제를 하지 않았어요',sub:'언제든 다시 살 수 있어요'};track('purchase_fail',{where,err:String(info&&(info.code||info.message)||info||'').slice(0,60)});}
   });
 }
 function fakeBuy(done){setTimeout(()=>done(true,{orderId:'web-test-'+Date.now()}),1400);} // 웹 시험판: 돈 안 나감
-let restoreDone=false;
+let restoreDone=false,restoreBusy=false,restoreFails=0;
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&!restoreDone&&restoreFails>0&&restoreFails<5){try{window.SBRestore('retry');}catch(e){}}});
 window.SBRestore=function(why){ // 열 때 한 번: 밀린 주문 지급 + 토스 구매 내역으로 평생권 되살리기(폰을 바꿔도)
-  if(restoreDone||!window.SBToss||window.SBToss.env==='web')return;restoreDone=true;
+  if(restoreDone||restoreBusy||!window.SBToss||window.SBToss.env==='web')return;restoreBusy=true;
   PLAT.restore(r=>{
-    if(!r)return; // 조회 실패면 폰에 저장된 상태 그대로
+    restoreBusy=false;
+    if(!r){restoreFails++;return;} // 조회 실패면 폰 상태 그대로 — 앱으로 돌아올 때 다시(최대 5번, Codex 6)
+    restoreDone=true;
     if(r.owned&&!save.lifetime){grantLifetime(r.orderId,'restore');buyMsg={t0:t,txt:'평생권을 되살렸어요',sub:'도전권 무제한이에요'};}
     else if(!r.owned&&r.refunded&&save.lifetime){save.lifetime=false;persist();track('purchase_revoked',{});}
   });
@@ -273,7 +266,7 @@ function flushEvents(){if(evDirty){evDirty=false;lsSet(EV_KEY,JSON.stringify(evB
 setInterval(flushEvents,4000);
 let evPanel=null;
 function drawEvPanel(){evPanel.textContent=evBuf.slice(-14).map(e=>`${e.seq} ${e.name} ${e.screen}`).join('\n');}
-if(/#events/.test(location.hash)){evPanel=document.createElement('div');evPanel.id='evp';document.body.appendChild(evPanel);}
+if(WEB_TEST&&/#events/.test(location.hash)){evPanel=document.createElement('div');evPanel.id='evp';document.body.appendChild(evPanel);}
 // 앱을 떠나고 돌아오기
 let bgAt=0;
 document.addEventListener('visibilitychange',()=>{
@@ -282,7 +275,7 @@ document.addEventListener('visibilitychange',()=>{
 });
 addEventListener('pagehide',()=>{if(!bgAt){bgAt=Date.now();track('app_background',{session_s:Math.round((Date.now()-T0)/1000),in_match:inMission()?1:0});}flushEvents();});
 // 테스트 기록(playtest-kit): 테스터 링크(?t=이름)나 ?dev 일 때만 켬 — 실제 토스 유저 기록은 토스 분석으로만
-const PT_ON=/[?&#](t=|dev\b)/.test(location.search+location.hash);
+const PT_ON=WEB_TEST&&/[?&#](t=|dev\b)/.test(location.search+location.hash); // 토스 출시판엔 테스트 기록 없음
 // 테스트 기록은 행동 기록만(질문·설문 없음)
 const PT_KEYS=['screen_view','match_start','match_complete','match_abandon','chance_offer','chance_use','legend_spawn','legend_catch','upgrade_buy','pause_open','revive_free_first','ticket_wait','purchase_start','purchase_done','sound_toggle','teaser_view','legend_flee','ticket_empty','boss_appear','title_play','first_action','chip_tip_view','upgrade_nudge','revive_chips','audio_rebuild'];
 
@@ -527,8 +520,10 @@ function inRect(x,y,r){return x>=r[0]&&x<=r[0]+r[2]&&y>=r[1]&&y<=r[1]+r[3];}
 function toLogic(e){const r=cv.getBoundingClientRect();return [(e.clientX-r.left-ox)/scale,(e.clientY-r.top-oy)/scale];}
 let lobbyBtns=[],hudBtns=[],pauseBtns=[],menuBtn=[6,6,46,46],guarded=false;
 const inMission=()=>['aim','shooting','chance'].includes(state);
-const hitBtns=(arr,x,y)=>{for(const b of arr){ if(inRect(x,y,b.r)){b.fn();return true;} }return false;};
+let lastBtnAt=-1e9;
+const hitBtns=(arr,x,y)=>{for(const b of arr){ if(inRect(x,y,b.r)){const now=performance.now();if(now-lastBtnAt<250)return true;lastBtnAt=now;b.fn();return true;} }return false;}; // 두 손가락·같은 순간 두 번은 한 번으로(Codex 2·5)
 cv.addEventListener('pointerdown',e=>{
+  if(e.isPrimary===false)return; // 두 번째 손가락은 무시
   if(!guarded){guarded=true;guardBack();}
   const [x,y]=toLogic(e);
   if(!firstTouch){firstTouch=true;track('first_touch',{since_open_s:Math.round((Date.now()-T0)/1000)});}
@@ -591,15 +586,25 @@ addEventListener('popstate',()=>{
 const RESUME_KEY='sb_resume_v1';let resumeData=null;
 function snapshot(){
   try{
-    resumeData={v:1,m:curMission,groups:groups.filter(g=>!g.fleeing).map(g=>({...g,flash:0,squash:0,born:1,src:undefined})),
+    // 한 시점을 통째로 깊은 복사 — 판의 배열(caps·home·zs)을 같이 쓰면 나중 움직임이 사진에 섞임(Codex 4)
+    resumeData=JSON.parse(JSON.stringify({v:1,m:curMission,groups:groups.filter(g=>!g.fleeing).map(g=>({...g,flash:0,squash:0,born:1,src:undefined})),
       orbs:orbs.map(o=>({...o})),shotsLeft,maxShots,ballsPerShot,ballBase,pocketCap,pocketGot,chipsRun,killedTotal,totalHP,shooterX:targetX,
-      legend:legend?{...legend,group:null}:null,shotsFired,bossSeen,bossDown,chanceUsed,lastShotWarned,startT:matchStartT,bait:save.bait};
+      legend:legend?{...legend,group:null}:null,shotsFired,bossSeen,bossDown,chanceUsed,lastShotWarned,startT:matchStartT,bait:save.bait}));
     localStorage.setItem(RESUME_KEY,JSON.stringify(resumeData));
   }catch(e){}
 }
 function saveResumeNow(){if(inMission()&&resumeData){try{localStorage.setItem(RESUME_KEY,JSON.stringify(resumeData));}catch(e){}}}
 function clearResume(){resumeData=null;try{localStorage.removeItem(RESUME_KEY);}catch(e){}}
-function loadResume(){try{const r=JSON.parse(localStorage.getItem(RESUME_KEY)||'null');return r&&r.v===1?r:null;}catch(e){return null;}}
+function okResume(r){ // 이어 하기 사진 검사 — 모자라면 버리고 새 판(Codex 3)
+  const num=v=>typeof v==='number'&&Number.isFinite(v),arr=Array.isArray;
+  if(!r||r.v!==1||!Number.isInteger(r.m)||r.m<0||r.m>=MISSION_DEFS.length||(r.m===CH2_TEST&&!WEB_TEST)||!unlocked(r.m))return false;
+  if(!arr(r.groups)||!r.groups.length||!arr(r.orbs))return false;
+  for(const g of r.groups){if(!g||!arr(g.caps)||!g.caps.length||!g.caps.every(c=>arr(c)&&c.length===4&&c.every(num))||!num(g.r)||!num(g.hp))return false;
+    if(g.home&&!(arr(g.home)&&g.home.every(num)))return false;if(g.zs&&!arr(g.zs))return false;}
+  for(const k of ['shotsLeft','maxShots','ballsPerShot','ballBase','pocketCap','pocketGot','chipsRun','killedTotal','totalHP','shooterX'])if(!num(r[k]))return false;
+  return r.shotsLeft>=0&&r.shotsLeft<=200&&r.ballsPerShot>=1&&r.ballsPerShot<=100&&r.chipsRun>=0;
+}
+function loadResume(){try{const r=JSON.parse(localStorage.getItem(RESUME_KEY)||'null');if(!r)return null;if(okResume(r))return r;localStorage.removeItem(RESUME_KEY);track('resume_drop',{});return null;}catch(e){try{localStorage.removeItem(RESUME_KEY);}catch(_){}return null;}}
 function resumeMission(){
   const r=loadResume();if(!r){startMission(save.mission||0);return;}
   setMission(r.m);
@@ -876,6 +881,7 @@ function offerChance(reason){
   state='chance';endT=t;sfx.full();track('chance_offer',{reason,mission:curMission+1});
 }
 function useChance(kind){
+  if(state!=='chance'||chanceUsed)return false; // 판마다 한 번만(같은 순간 두 번 눌려도, Codex 5)
   chanceUsed=true;
   if(kind==='cocoa'){shotsLeft+=3;texts.push({x:W/2,y:FLOOR-60,txt:'핫초코 부활! 샷 +3',life:1.8,c:'#ffd23f',big:true});}
   if(kind==='friend'){ballsPerShot+=2;shotsLeft+=1;texts.push({x:W/2,y:FLOOR-60,txt:'친구 찬스! 눈뭉치 +2, 샷 +1',life:1.8,c:'#ffd23f',big:true});}
@@ -1299,8 +1305,9 @@ function drawChance(){
   txt(firstFree?'처음 한 번은 무료로 드려요':!reviveOk&&!chipRev?'구슬로 업그레이드하면 부활도 열려요':'부활은 판마다 한 번',W/2,448,15,firstFree?'#ffe066':'#8a93c0','center');
   ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(W-44,186,20,0,7);ctx.fill();txt('✕',W-44,187,20,'#2a3558','center');
   ctx.restore();
-  if(reviveOk)hudBtns.push({r:fb,fn:()=>{if(reviveAd)showRewardAd('revive',()=>useChance('cocoa'));else{if(firstFree){save.freeRevUsed=1;persist();track('revive_free_first',{mission:curMission+1});}useChance('cocoa');}}});
-  if(chipRev)hudBtns.push({r:cb,fn:()=>{if(save.chips>=3){save.chips-=3;persist();track('revive_chips',{mission:curMission+1});useChance('cocoa');}else sfx.full();}});
+  if(reviveOk)hudBtns.push({r:fb,fn:()=>{if(state!=='chance'||chanceUsed)return;const free=!save.freeRevUsed,ad=!free&&!save.lifetime; // 누른 순간 값으로 다시 판단
+    if(ad)showRewardAd('revive',()=>useChance('cocoa'));else{if(free){save.freeRevUsed=1;persist();track('revive_free_first',{mission:curMission+1});}useChance('cocoa');}}});
+  if(chipRev)hudBtns.push({r:cb,fn:()=>{if(state!=='chance'||chanceUsed)return;if(save.chips>=3){save.chips-=3;persist();track('revive_chips',{mission:curMission+1});useChance('cocoa');}else sfx.full();}});
   hudBtns.push({r:[W-74,156,60,60],fn:()=>{track('chance_decline',{mission:curMission+1});loseNow();}});
 }
 function recommendUpgrade(){ // 지금 살 수 있는 것 중 승리에 가장 도움 되는 순서: 한 번에 → 샷 수 → 눈뭉치 주머니 → 구슬 주머니
@@ -1423,7 +1430,7 @@ function drawMap(){
   txt('2챕터 · 별똥별 언덕',28,cy+30,21,'#fff');
   txt('쌍둥이 왕눈사람이 내려온다',28,cy+58,16,'#ffe08a');
   txt('🔒 곧 열려요',28,cy+82,15,'#c7cdf0');
-  lobbyBtns.push({r:[12,cy,W-24,ch],fn:()=>{sfx.click();if(/ch2/.test(location.hash)){setMission(CH2_TEST);go('lobby');}else openTeaser('map');}});
+  lobbyBtns.push({r:[12,cy,W-24,ch],fn:()=>{sfx.click();if(WEB_TEST&&/ch2/.test(location.hash)){setMission(CH2_TEST);go('lobby');}else openTeaser('map');}});
   if(save.lifetime)drawTickets(W/2,660,false);
   else if(!ticketProtected()){drawTickets(W/2-62,660,false);txt(tickets()>=TICKET_MAX?'도전권 가득':`+1까지 ${ticketWait()}`,W/2+68,660,15,'#c7cdf0');}
 }
@@ -1540,7 +1547,8 @@ function drawLobby(){
       for(let k=0;k<cost;k++){const cx=bx+43-(cost-1)*9+k*18; // 값 = 구슬 그림 개수, 모자란 만큼은 빈 구슬
         if(k<save.chips)drawChip(cx,y+38,6.5);else{ctx.strokeStyle='rgba(255,255,255,.45)';ctx.lineWidth=2;ctx.setLineDash([3,3]);ctx.beginPath();ctx.arc(cx,y+38,6.5,0,7);ctx.stroke();ctx.setLineDash([]);}}}
     if(learn&&recK===key){ctx.font='28px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('👆',bx+70,y+56+Math.abs(Math.sin(t*4))*8);}
-    lobbyBtns.push({r:[bx-6,y,100,58],fn:()=>{if(ok){save.chips-=cost;save[lvk]=lv+1;persist();sfx.chip();startNudge=0;walletBump=t;
+    lobbyBtns.push({r:[bx-6,y,100,58],fn:()=>{const lv=save[lvk]||0,cost=u.costs[lv],ok=lv<max&&save.chips>=cost; // 누른 순간 값으로 다시 계산(Codex 2)
+      if(ok){save.chips-=cost;save[lvk]=lv+1;persist();sfx.chip();startNudge=0;walletBump=t;
         for(let k=0;k<cost;k++)fly(W-82,32,36,y+29,k*.1,k===cost-1?()=>{upgPop[key]=t;sfx.get();}:null,9); // 지갑의 구슬이 그 줄 그림으로 날아가 '키워짐'
         texts.push({x:W/2,y:560,txt:`${u.label} ${val(lv)}${unit} → ${val(lv+1)}${unit}!`,life:1.6,c:'#ffe066',big:1});track('upgrade_buy',{key,lv:lv+1,chips_left:save.chips});}
       else{sfx.full();if(lv<max)texts.push({x:W/2,y:y,txt:`구슬 ${cost}개가 필요해요 · 판에서 주워 와요`,life:1.3,c:'#ff9a9a'});}}});
@@ -1584,7 +1592,7 @@ try{document.fonts.load('20px Jua','눈사람').then(()=>{bgCanvas=null;});}catc
     track('loading_complete',{ms:Math.round(performance.now())});
     track('title_view',{state:loadResume()?'resume':save.plays?'returning':'new'});
   },300);
-  if(PT_ON&&window.PT)PT.init({game:'snowman-breaker',build:BUILD,lang:'ko',endpoint:SB_URL,key:SB_KEY,maxPulses:3,gapMs:60000,strings:{thanks:'고마워요.',skip:'×'}});
+  try{if(PT_ON&&window.PT)PT.init({game:'snowman-breaker',build:BUILD,lang:'ko',endpoint:SB_URL,key:SB_KEY});}catch(e){} // 기록이 실패해도 게임은 켜짐(Codex 9)
   setTimeout(()=>{try{window.SBRestore('boot');}catch(e){}},400);
 })();
 requestAnimationFrame(loop);
