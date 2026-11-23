@@ -284,6 +284,9 @@ const SB_URL='https://api.arinplay.app/house2048',SB_KEY='sb_publishable_XSDekoM
 const UPG_COSTS=[1,1,1,1,1,2,2,3,3,4]; // 처음 다섯 칸은 원작대로 1개, 그 뒤로 숫자가 커진다
 const UPG={shot:{costs:UPG_COSTS,label:'샷 수'},ball:{costs:UPG_COSTS,label:'한 번에'},pocket:{costs:UPG_COSTS,label:'눈뭉치 주머니'},bag:{costs:UPG_COSTS,label:'구슬 주머니'}};
 const bagCap=()=>BASE_BAG+(save.bagLv||0);
+const allMax=()=>['shotLv','ballLv','pocketLv','bagLv'].every(k=>(save[k]||0)>=UPG_COSTS.length); // 네 줄 다 키움
+// 대왕 눈덩이 레벨: 잡을 때 +1, 네 줄을 다 키운 뒤엔 남는 구슬로도 +1(대표 결정 2026-11-09). 값은 지금 레벨 기준
+const LEG_MAX=10,LEG_COSTS=[0,3,3,4,4,5,5,6,7,8];
 const everUpg=()=>((save.shotLv||0)+(save.ballLv||0)+(save.pocketLv||0)+(save.bagLv||0))>0; // 첫 업그레이드 전엔 구슬 안내를 크게
 // 전설 좀비 & 전설 공
 const LEGENDS={
@@ -782,8 +785,8 @@ function killGroup(g){
   if(g.boss){slowmo=1.1;texts.push({x:W/2,y:cy-60,txt:'왕눈사람 와르르!',life:2.2,c:'#ffd23f',big:true});bossG=null;bossDown=true;}
   if(g.legend&&legend){
     legend.caught=true;const k=legend.key,had=save.legends[k]||0;
-    save.legends[k]=had+1; if(!save.equipLegend)save.equipLegend=k; persist();
-    legendFx={t:0,txt:had?`${LEGENDS[k].ball} Lv.${had+1}!`:`전설 공 획득!`,sub:had?'같은 전설을 또 잡아 레벨업':LEGENDS[k].ball+' — '+LEGENDS[k].desc,k};
+    save.legends[k]=Math.min(LEG_MAX,had+1); if(!save.equipLegend)save.equipLegend=k; persist();
+    legendFx={t:0,txt:had?`${LEGENDS[k].ball} Lv.${save.legends[k]}!`:`전설 공 획득!`,sub:had?'같은 전설을 또 잡아 레벨업':LEGENDS[k].ball+' — '+LEGENDS[k].desc,k};
     sfx.get();buzz([30,40,60]);track('legend_catch',{mission:curMission+1,lv:save.legends[k],meet:legend.meet||0});
     for(let i=0;i<60;i++){const a=Math.random()*6.28,s=100+Math.random()*350;parts.push({x:cx,y:cy,vx:Math.cos(a)*s,vy:Math.sin(a)*s,g:200,drag:.05,life:.8+Math.random()*.5,c:Math.random()<.5?'#ffd23f':'#fff',r:2.5,star:true});}
   }
@@ -1511,7 +1514,23 @@ function drawLobby(){
   // 전설 공
   const ly=216;ctx.fillStyle='#252b4d';roundRect(ctx,12,ly,W-24,62,16);ctx.fill();
   const lv=save.legends.bowling||0;
-  if(lv){const on=save.equipLegend==='bowling';
+  if(lv&&allMax()){ // 네 줄을 다 키운 뒤: 남는 구슬로 대왕 눈덩이 레벨 올리기(대표 결정 2026-11-09)
+    const on=save.equipLegend==='bowling',top=lv>=LEG_MAX,cost=LEG_COSTS[lv],ok=!top&&save.chips>=cost;
+    if(on){ctx.strokeStyle='#8dff6a';ctx.lineWidth=3;roundRect(ctx,12,ly,W-24,62,16);ctx.stroke();}
+    drawItemIcon('bowling',40,ly+31,24);txt(`대왕 눈덩이 Lv.${lv}`,66,ly+20,18,'#fff');
+    txt(`${on?'장착':'꺼 둠'} · ${top?`${3+lv}명 뚫음`:`${3+lv}명 → ${4+lv}명 뚫음`}`,66,ly+44,14.5,on?'#b9ffa0':'#c7cdf0');
+    const bx=W-104;ctx.fillStyle=top?'#3b4270':ok?'#ffd23f':'#2c3256';roundRect(ctx,bx,ly+7,86,48,12);ctx.fill();
+    if(top)txt('최대',bx+43,ly+31,16,'#9aa3c8','center');
+    else{txt('키우기',bx+43,ly+20,15,ok?'#3a2a00':'#8a93c0','center');
+      if(cost<=5)for(let k=0;k<cost;k++){const cx=bx+43-(cost-1)*8+k*16;if(k<save.chips)drawChip(cx,ly+40,6);else{ctx.strokeStyle='rgba(255,255,255,.45)';ctx.lineWidth=2;ctx.setLineDash([3,3]);ctx.beginPath();ctx.arc(cx,ly+40,6,0,7);ctx.stroke();ctx.setLineDash([]);}}
+      else{drawChip(bx+28,ly+40,6);txt(`× ${cost}`,bx+54,ly+41,15,ok?'#3a2a00':'#8a93c0','center');}}
+    lobbyBtns.push({r:[bx-6,ly,100,62],fn:()=>{const lv=save.legends.bowling||0,cost=LEG_COSTS[lv]; // 누른 순간 값으로 다시 계산
+      if(lv>=1&&lv<LEG_MAX&&allMax()&&save.chips>=cost){save.chips-=cost;save.legends.bowling=lv+1;persist();sfx.chip();walletBump=t;
+        for(let k=0;k<Math.min(cost,6);k++)fly(W-82,32,40,ly+31,k*.1,k===Math.min(cost,6)-1?()=>sfx.get():null,9);
+        texts.push({x:W/2,y:560,txt:`대왕 눈덩이 Lv.${lv} → Lv.${lv+1}!`,life:1.6,c:'#ffe066',big:1});track('legend_upgrade',{lv:lv+1,cost,chips_left:save.chips});}
+      else{sfx.full();if(lv<LEG_MAX)texts.push({x:W/2,y:ly,txt:`구슬 ${cost}개가 필요해요 · 판에서 주워 와요`,life:1.3,c:'#ff9a9a'});}}});
+    lobbyBtns.push({r:[12,ly,bx-18,62],fn:()=>{save.equipLegend=on?null:'bowling';persist();sfx.click();track('legend_equip',{on:on?0:1});}});
+  } else if(lv){const on=save.equipLegend==='bowling';
     if(on){ctx.strokeStyle='#8dff6a';ctx.lineWidth=3;roundRect(ctx,12,ly,W-24,62,16);ctx.stroke();}
     drawItemIcon('bowling',40,ly+31,24);txt(`대왕 눈덩이 Lv.${lv}`,66,ly+20,18,'#fff');
     txt(`샷마다 마지막 한 방 · ${3+lv}명까지 뚫음`,66,ly+44,14.5,'#c7cdf0');
@@ -1526,6 +1545,7 @@ function drawLobby(){
   const recK=(recommendUpgrade()||{}).key,learn=!everUpg()&&!!recK,canAny=!!recK;
   if(startNudge&&learn){const p=.5+.5*Math.sin(t*6);ctx.fillStyle=`rgba(255,${200+26*p|0},90,.97)`;roundRect(ctx,10,284,W-20,30,10);ctx.fill(); // 시작을 먼저 누르면: 여기서 먼저 키우라고 한 번만
     txt(`구슬 ${save.chips}개 있어요! 먼저 여기서 키우고 가요 👇`,W/2,299,16,'#3a2a00','center');}
+  else if(allMax())txt((save.legends.bowling||0)?'다 키웠어요! 남는 구슬은 대왕 눈덩이로 ☝':'다 키웠어요! 장인을 잡으면 구슬로 더 키워요',16,298,16,'#ffe066');
   else txt(`업그레이드 · 내 구슬 ${save.chips}개로 키워요`,16,298,17,'#ffe066');
   const rows=[['shot','shotLv',lv=>BASE_SHOTS+lv*SHOT_STEP,'번','판마다 쏠 수 있는 횟수'],
               ['ball','ballLv',lv=>BASE_BALLS+lv,'개','한 번 쏠 때 날아가는 눈뭉치'],

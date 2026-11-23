@@ -17,6 +17,7 @@
 | | `mission_select` | mission, cleared |
 | 준비 | `upgrade_buy` | key(shot/ball/pocket/bag), lv, chips_left |
 | | `bait_toggle` / `legend_equip` | on |
+| | `legend_upgrade` (네 줄을 다 키운 뒤 남는 구슬로 대왕 눈덩이 레벨 올리기) | lv, cost, chips_left |
 | 판 | `match_start` | mission, match_no, bait, legend_ball, *_lv, chips |
 | | `match_resume` | mission, shots_left |
 | | `boss_appear` | shots_left |
