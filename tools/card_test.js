@@ -9,11 +9,11 @@ const page=async(url)=>{const p=await b.newPage({viewport:{width:390,height:780}
 const startAndOffer=`()=>{startMission(CH2_TEST);banner=null;boostTip=null;update(1/60);return {state,opts:cardOffer&&cardOffer.opts};}`;
 // 봇 한 판: 카드 창이 뜨면 pick(무작위) 또는 건너뜀(skip=true면 카드 없이)
 const botRun=`(skip)=>{startMission(CH2_TEST);banner=null;boostTip=null;if(skip)cardPicks=CARD_AT.length;let offers=0;
-  for(let s=0;s<90;s++){for(let k=0;k<300&&banner;k++)update(1/60);update(1/60);
+  for(let s=0;s<400;s++){for(let k=0;k<300&&banner;k++)update(1/60);update(1/60);
     if(state==='cards'){offers++;pickCard(cardOffer.opts[Math.floor(Math.random()*3)]);continue;}
     if(state==='chance'){useChance('cocoa');continue;}
     if(state!=='aim')break;
-    const g=groups.filter(g=>g.born>0&&!g.fly).sort((a,b)=>gBottom(b)-gBottom(a))[0]||bossG;if(!g)break;const [x,y]=labelPos(g);let dx=x-shooterX,dy=Math.min(-20,y-(FLOOR-6)),l=Math.hypot(dx,dy);fire([dx/l,dy/l]);
+    const g=groups.filter(g=>g.born>0&&!g.fly&&!g.fence).sort((a,b)=>gBottom(b)-gBottom(a))[0]||bossG;if(!g)break;const [x,y]=labelPos(g);const fences=groups.filter(q=>q.fence&&q.born>0);const blocked=(tx,ty)=>fences.some(q=>{const c=q.caps[0];for(let u=0;u<=1;u+=.02){const px=shooterX+(tx-shooterX)*u,py=(FLOOR-6)+(ty-(FLOOR-6))*u;if(segPt(px,py,c)<q.r+8)return true;}return false;});let tx=x,ty=y;if(blocked(tx,ty)){const opts=[];for(const q of groups.filter(q=>q.born>0&&!q.fly&&!q.fence&&q.hp>0)){const [qx,qy]=labelPos(q);if(!blocked(qx,qy))opts.push([gBottom(q),qx,qy]);}opts.sort((a,b)=>b[0]-a[0]);if(opts.length){tx=opts[0][1];ty=opts[0][2];}}let dx=tx-shooterX,dy=Math.min(-20,ty-(FLOOR-6)),l=Math.hypot(dx,dy);fire([dx/l,dy/l]);if(state==="aim"){for(let k=0;k<30;k++)update(1/60);continue;}
     for(let k=0;k<2400&&state==='shooting';k++)update(1/30);}
   return {state,offers,picks:cardPicks,deck:{...deck}};}`;
 
@@ -45,6 +45,16 @@ r=await p.evaluate(()=>{setMission(0);startMission(0);banner=null;for(let k=0;k<
 ok('골목 판에는 카드 창이 안 나옴',r.state==='aim'&&r.on===false,r);
 r=await p.evaluate(()=>{startMission(CH2_TEST);banner=null;boostTip=null;update(1/60);const k=cardOffer.opts[1];pickCard(k);snapshot();const d={...deck};state='title';resumeMission();return {same:JSON.stringify(deck)===JSON.stringify(d),picks:cardPicks};});
 ok('이어 하기: 고른 카드가 그대로 남음',r.same&&r.picks===1,r);
+// 나무 울타리(대표 11/27): 판마다 3개 이상, 공이 튕기고 안 부서짐, 고드름도 못 뚫음, 위험선에 닿아도 지지 않음
+r=await p.evaluate(()=>{const n=[];for(let i=0;i<20;i++){startMission(CH2_TEST);n.push(groups.filter(g=>g.fence).length);}return {min:Math.min(...n),max:Math.max(...n)};});
+ok('울타리: 2챕터 시험 판마다 3~4개',r.min>=3&&r.max<=4,r);
+const fenceShot=`(ice)=>{startMission(CH2_TEST);banner=null;cardPicks=3;deck=ice?{icicle:3}:{};const f=groups.find(g=>g.fence);groups=[f,bossG];f.caps[0]=[130,300,230,300];f.tdy=f.dy=0;f.born=1;
+  shooterX=targetX=180;state='aim';ballsPerShot=1;fire([0,-1]);let minY=999;for(let k=0;k<400&&state==='shooting';k++){update(1/60);for(const bl of balls)minY=Math.min(minY,bl.y);}return {minY:Math.round(minY),alive:groups.includes(f)};}`;
+r=await p.evaluate(`(${fenceShot})(false)`);ok('울타리: 위로 쏜 공이 울타리 밑에서 튕겨 내려옴, 울타리는 그대로',r.minY>=300&&r.alive,r);
+r=await p.evaluate(`(${fenceShot})(true)`);ok('울타리: 고드름 Lv3도 못 뚫음',r.minY>=300&&r.alive,r);
+r=await p.evaluate(()=>{startMission(CH2_TEST);banner=null;cardPicks=3;const f=groups.find(g=>g.fence);for(const g of groups)if(!g.fence&&!g.boss)g.dead=true;groups=groups.filter(g=>!g.dead);
+  const yb=FENCE_SINK-8;f.caps[0]=[130,yb,230,yb];f.tdy=f.dy=0;f.born=1;state='aim';shotsLeft=5;fire([0,-1]);for(let k=0;k<3000&&state==='shooting';k++)update(1/30);for(let k=0;k<30;k++)update(1/30);return {state,gone:!groups.includes(f)};});
+ok('울타리: 판 아래쪽(FENCE_SINK)까지 내려오면 지지 않고 사라짐',r.state==='aim'&&r.gone,r);
 // 승률(봇, 무작위 카드) — 참고용 숫자
 const wr=async(skip)=>{let w=0;for(let i=0;i<N;i++){const q=await p.evaluate(`(${botRun})(${skip})`);if(q.state==='win')w++;}return w;};
 const wNo=await wr(true),wYes=await wr(false);console.log(`참고  봇 승률(${N}판씩): 카드 없이 ${wNo}/${N}, 무작위 카드 ${wYes}/${N}`);

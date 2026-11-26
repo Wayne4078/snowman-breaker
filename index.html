@@ -413,7 +413,7 @@ const MISSION_DEFS=[
 ];
 const CH1_COUNT=5;
 // 2챕터 시험판(출시 화면엔 안 보임, 주소에 #ch2): 무리를 집어 던지는 왕눈사람
-MISSION_DEFS.push({name:'별똥별 언덕 (시험)',sub:'카드 고르기 · 던지는 왕눈사람',order:['0','1m','2'],mul:2.6,boss:240,night:true,thrower:{every:3,need:8,hp:5},cards:true,testMax:true});
+MISSION_DEFS.push({name:'별똥별 언덕 (시험)',sub:'카드 고르기 · 던지는 왕눈사람',order:['0','1m','2'],mul:2.4,boss:220,night:true,thrower:{every:3,need:8,hp:5},cards:true,testMax:true,fences:4});
 const CH2_TEST=MISSION_DEFS.length-1;
 function mirrorCaps(caps){return caps.map(c=>[W-c[0],c[1],W-c[2],c[3]]);}
 function buildMission(i){
@@ -468,6 +468,8 @@ function makeGroup(d){
   return g;
 }
 function gTop(g){return Math.min(...g.caps.map(c=>Math.min(c[1],c[3])))-g.r;}
+const FENCE_R=7,FENCE_SINK=410;
+function makeFence(cap){return {caps:[cap.slice()],r:FENCE_R,hp:0,max:0,type:'fence',fence:true,home:cap.slice(0,2),flash:0,squash:0,born:0,zs:[],goo:0,dy:0,tdy:0,zsize:0};}
 function buildColumn(){ // 한 스테이지 = 무리들이 세로로 쭉 이어진 기둥, 맨 위에 왕눈사람
   groups=[];let floorY=SPAWN_BOTTOM;
   for(let i=0;i<=LAST_WAVE;i++){
@@ -475,6 +477,10 @@ function buildColumn(){ // 한 스테이지 = 무리들이 세로로 쭉 이어�
     const mb=Math.max(...f.map(gBottom)),sh=floorY-mb;f.forEach(g=>shiftGroup(g,sh));
     floorY=Math.min(...f.map(gTop))-40;groups.push(...f);
   }
+  {const nF=MISSION_DEFS[curMission].fences||0;let put=0; // 2챕터: 무리 사이에 나무 울타리(안 부서짐, 같이 내려옴, 공이 튕김) — 대표 11/27 원작 영상 보고
+   const ys=[],top=floorY+220; // 왕눈사람 바로 밑은 비워 둠(울타리가 방패가 되지 않게), 울타리끼리는 위아래로 띄움(벽이 되지 않게)
+   for(let a=0;a<900&&put<nF;a++){const len=84+Math.random()*40,y=top+Math.random()*(SPAWN_BOTTOM-90-top),x=24+len/2+Math.random()*(W-48-len),cap=[x-len/2,y,x+len/2,y];
+     if(ys.every(v=>Math.abs(v-y)>110)&&capsClear(cap,FENCE_R,12)){groups.push(makeFence(cap));ys.push(y);put++;}}}
   bossG=makeGroup(WAVES[WAVES.length-1][0]);bossG.tdy=0;{const c=bossG.caps[0];const y=floorY-bossG.r-10;bossG.caps[0]=[180,y,180,y];}
   groups.push(bossG);
   for(const g of groups){shiftGroup(g,-120);g.tdy=120;}
@@ -757,10 +763,12 @@ function stepBall(b,h){
     parts.push({x:b.x,y:b.y,vx:0,vy:0,g:0,drag:1,life:.25,c:'#fff',r:0,flash:14});} // 갈래 눈뭉치: 벽에 맞으면 둘로(조금 다른 각도)
   if(b.y<FIELD_TOP+r){b.y=FIELD_TOP+r;b.vy=Math.abs(b.vy);}
   for(const g of groups){
-    if(g.hp<=0||g.born<0||g.fleeing)continue;
+    if((g.hp<=0&&!g.fence)||g.born<0||g.fleeing)continue;
     const [d,p]=groupDist(g,b.x,b.y);
     if(d>=g.r+r){if(b.passG===g)b.passG=null;continue;}
     if(b.passG===g)continue;
+    if(g.fence){const nx=(b.x-p[0])/(d||1),ny=(b.y-p[1])/(d||1);b.x=p[0]+nx*(g.r+r+.1);b.y=p[1]+ny*(g.r+r+.1);const vn=b.vx*nx+b.vy*ny; // 울타리: 튕기기만
+      if(vn<0){b.vx-=2*vn*nx;b.vy-=2*vn*ny;g.flash=.1;if(Math.random()<.35)sfx.click();}continue;}
     if(!b.bowl&&b.thru>0&&!g.boss&&!g.legend){b.thru--;b.passG=g;hitGroup(g,b.x,b.y,b.vx/SPEED,b.vy/SPEED,0);
       parts.push({x:b.x,y:b.y,vx:0,vy:0,g:0,drag:1,life:.2,c:'#bfe8ff',r:0,flash:10});continue;}
     if(b.bowl){ // 관통
@@ -887,7 +895,8 @@ function endShot(){
   if(bossG&&!bossSeen&&gBottom(bossG)>FIELD_TOP+40){bossSeen=true;track('boss_appear',{mission:curMission+1,shots_left:shotsLeft});
     banner={txt:groups.some(g=>!g.boss&&!g.legend&&gBottom(g)>FIELD_TOP)?'왕눈사람이 끼어들었다!':'왕눈사람 등장!',t:0,boss:true};sfx.wave();shake=10;}
   if(bossG&&bossG.thrower&&bossSeen)bossThrowTick();
-  if(foes.some(g=>gBottom(g)>=DANGER)){offerChance('boss');return;}
+  for(const g of foes)if(g.fence&&gBottom(g)>=FENCE_SINK){g.dead=true;const c=g.caps[0];for(let i=0;i<18;i++)parts.push({x:c[0]+Math.random()*(c[2]-c[0]),y:c[1],vx:(Math.random()-.5)*80,vy:-60-Math.random()*80,g:300,drag:.1,life:.5,c:'#ffffff',r:2.5});} // 울타리는 판 가운데까지만 — 아래로 오면 눈에 묻혀 사라짐(아이 앞을 막지 않게)
+  if(foes.some(g=>!g.fence&&gBottom(g)>=DANGER)){offerChance('boss');return;}
   if(shotsLeft<=0){offerChance('shots');return;}
   state='aim';
   maybeSpawnLegend();
@@ -1077,7 +1086,20 @@ function drawBossBody(g){ // 왕눈사람
   if(g.goo>0){ctx.fillStyle=`rgba(255,140,200,${.35+g.goo*.4})`;for(let i=0;i<5;i++){const a=i*1.3+.4;ctx.beginPath();ctx.ellipse(Math.cos(a)*s*.4,Math.sin(a)*s*.4,s*.16,s*.1,a,0,7);ctx.fill();}}
   ctx.restore();
 }
+function drawFence(g){ // 눈 덮인 나무 울타리 — 선 대신 빛·그늘
+  const c=g.caps[0],x1=Math.min(c[0],c[2]),x2=Math.max(c[0],c[2]),y=c[1],a=Math.min(1,Math.max(0,g.born*4+1));
+  ctx.save();ctx.globalAlpha=a;
+  ctx.fillStyle='rgba(10,20,50,.28)';ctx.beginPath();ctx.ellipse((x1+x2)/2,y+13,(x2-x1)/2+6,5,0,0,7);ctx.fill();
+  for(const [ry,h] of [[-5,6],[3,6]]){const gr=ctx.createLinearGradient(0,y+ry,0,y+ry+h);gr.addColorStop(0,'#c98a52');gr.addColorStop(1,'#7a4a26');ctx.fillStyle=gr;roundRect(ctx,x1-4,y+ry,x2-x1+8,h,2.5);ctx.fill();}
+  const n=Math.max(3,Math.round((x2-x1)/28));for(let i=0;i<=n;i++){const px=x1+(x2-x1)*i/n;const gr=ctx.createLinearGradient(px-4,0,px+4,0);gr.addColorStop(0,'#d9a066');gr.addColorStop(.6,'#a8683a');gr.addColorStop(1,'#6e4020');
+    ctx.fillStyle=gr;ctx.beginPath();ctx.moveTo(px-4,y+11);ctx.lineTo(px-4,y-9);ctx.lineTo(px,y-13);ctx.lineTo(px+4,y-9);ctx.lineTo(px+4,y+11);ctx.closePath();ctx.fill();
+    ctx.fillStyle='#ffffff';ctx.beginPath();ctx.ellipse(px,y-12,5,2.6,0,0,7);ctx.fill();}
+  const sn=ctx.createLinearGradient(0,y-9,0,y-4);sn.addColorStop(0,'#ffffff');sn.addColorStop(1,'#cfe0f5');ctx.fillStyle=sn;roundRect(ctx,x1-5,y-8,x2-x1+10,4,2);ctx.fill();
+  if(g.flash>0){ctx.fillStyle=`rgba(255,240,200,${g.flash*4})`;roundRect(ctx,x1-6,y-14,x2-x1+12,26,6);ctx.fill();}
+  ctx.restore();
+}
 function drawGroup(g){
+  if(g.fence){drawFence(g);return;}
   const pop=Math.min(1,Math.max(0,g.born)/.25);if(pop<=0)return;
   const e=pop<1?1+Math.sin(pop*Math.PI)*.15:1;const [lx,ly]=labelPos(g);
   ctx.save();
@@ -1335,7 +1357,7 @@ function renderMain(){
     if(o.kind==='ball'){ctx.fillStyle='rgba(43,95,184,.18)';ctx.beginPath();ctx.arc(0,0,17,0,7);ctx.fill();drawSnowball(0,0,10,false);ctx.fillStyle='#2b5fb8';ctx.font='14px Jua';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('+',0,1);ctx.restore();continue;}
     ctx.fillStyle=chipsRun>=bagCap()?'rgba(255,150,150,.2)':'rgba(127,211,255,.25)';ctx.beginPath();ctx.arc(0,0,16,0,7);ctx.fill();drawChip(0,0,9);ctx.restore();}
   drawSnowfall();
-  {const ns=groups.filter(g=>!g.legend);if(ns.length){const steps=Math.max(0,Math.floor((DANGER-Math.max(...ns.map(gBottom)))/STEP));
+  {const ns=groups.filter(g=>!g.legend&&!g.fence);if(ns.length){const steps=Math.max(0,Math.floor((DANGER-Math.max(...ns.map(gBottom)))/STEP));
     ctx.save();ctx.strokeStyle=steps<=2?'rgba(220,40,60,.85)':'rgba(220,40,60,.35)';ctx.lineWidth=2;ctx.setLineDash([8,6]);ctx.beginPath();ctx.moveTo(6,DANGER);ctx.lineTo(W-6,DANGER);ctx.stroke();ctx.restore();
     if(steps<=4){pill(W-120,DANGER-30,112,26,'rgba(160,20,30,.85)');txt(`${steps}칸 남음`,W-64,DANGER-17,16,'#fff','center');}}}
   ctx.save();ctx.beginPath();ctx.rect(0,FIELD_TOP,W,H);ctx.clip();
