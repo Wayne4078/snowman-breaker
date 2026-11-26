@@ -76,7 +76,8 @@ canvas{display:block;position:fixed;inset:0}
 const BUILD='1.0.1';
 // 빌드 대상(vite.config.js가 채움): 'release' = 토스 출시판(기본 vite build), 'web' = 웹 시험판(vite build --mode web·개발 서버) — 바꾸지 못했으면 release로 봄
 const SB_TARGET='__SB_TARGET__';
-const WEB_TEST=SB_TARGET==='web'; // 가짜 결제·가짜 광고·#ch2·#events·테스트 기록은 웹 시험판에서만
+const WEB_TEST=SB_TARGET==='web';
+const CARD_TEST=WEB_TEST&&(!!window.SB_CARDTEST||/cardtest/.test(location.search+location.hash)); // 2챕터 카드 시험판(대표 확인용) // 가짜 결제·가짜 광고·#ch2·#events·테스트 기록은 웹 시험판에서만
 const W=360,H=700;
 const FIELD_TOP=56, FLOOR=560;
 const BR=6.5, SPEED=600;
@@ -412,7 +413,7 @@ const MISSION_DEFS=[
 ];
 const CH1_COUNT=5;
 // 2챕터 시험판(출시 화면엔 안 보임, 주소에 #ch2): 무리를 집어 던지는 왕눈사람
-MISSION_DEFS.push({name:'별똥별 언덕 (시험)',sub:'던지는 왕눈사람',order:['0','1m','2'],mul:1.6,boss:110,night:true,thrower:{every:3,need:8,hp:5}});
+MISSION_DEFS.push({name:'별똥별 언덕 (시험)',sub:'카드 고르기 · 던지는 왕눈사람',order:['0','1m','2'],mul:2.6,boss:240,night:true,thrower:{every:3,need:8,hp:5},cards:true,testMax:true});
 const CH2_TEST=MISSION_DEFS.length-1;
 function mirrorCaps(caps){return caps.map(c=>[W-c[0],c[1],W-c[2],c[3]]);}
 function buildMission(i){
@@ -483,12 +484,13 @@ function startMission(i){
   if(i===undefined)i=curMission;setMission(i);save.mission=i;
   matchStartT=Date.now();save.plays=(save.plays||0)+1;persist();
   track('match_start',{mission:i+1,match_no:save.plays,bait:save.bait?1:0,legend_ball:save.equipLegend?1:0,shot_lv:save.shotLv,ball_lv:save.ballLv,pocket_lv:save.pocketLv,bag_lv:save.bagLv,chips:save.chips});
-  maxShots=BASE_SHOTS+save.shotLv*SHOT_STEP; shotsLeft=maxShots; ballsPerShot=BASE_BALLS+save.ballLv; ballBase=ballsPerShot; pocketCap=BASE_POCKET+save.pocketLv; pocketGot=0;
+  const LV=k=>MISSION_DEFS[i].testMax?UPG_COSTS.length:(save[k]||0); // 2챕터 시험판은 네 줄 다 키운 상태로
+  maxShots=BASE_SHOTS+LV('shotLv')*SHOT_STEP; shotsLeft=maxShots; ballsPerShot=BASE_BALLS+LV('ballLv'); ballBase=ballsPerShot; pocketCap=BASE_POCKET+LV('pocketLv'); pocketGot=0;
   chipsRun=0;chipShown=0;flyers.length=0;balls=[];parts=[];texts=[];corpses=[];orbs=[];groups=[];
   equip=[];bowlLeft=0;bowlArmed=false;legendFx=null;
   killedTotal=0;totalHP=0;
   shooterX=targetX=180;bossT=0;bossFreeze=0;bagFullShown=false;lastShotWarned=false;bossG=null;bossDown=false;chanceUsed=false;slowmo=0;
-  legend=null;
+  legend=null;resetCards();
   if(!legendOpen(curMission))save.bait=false;
   if(legendOpen(curMission)&&Math.random()<legendChance()){
     legend={key:'bowling',at:save.seenLegend?2+Math.floor(Math.random()*6):4,spawned:false,group:null,shotsLeft:3};
@@ -522,7 +524,7 @@ function inRect(x,y,r){return x>=r[0]&&x<=r[0]+r[2]&&y>=r[1]&&y<=r[1]+r[3];}
 // ================= 입력 =================
 function toLogic(e){const r=cv.getBoundingClientRect();return [(e.clientX-r.left-ox)/scale,(e.clientY-r.top-oy)/scale];}
 let lobbyBtns=[],hudBtns=[],pauseBtns=[],menuBtn=[6,6,46,46],guarded=false;
-const inMission=()=>['aim','shooting','chance'].includes(state);
+const inMission=()=>['aim','shooting','chance','cards'].includes(state);
 let lastBtnAt=-1e9;
 const hitBtns=(arr,x,y)=>{for(const b of arr){ if(inRect(x,y,b.r)){const now=performance.now();if(now-lastBtnAt<250)return true;lastBtnAt=now;b.fn();return true;} }return false;}; // 두 손가락·같은 순간 두 번은 한 번으로(Codex 2·5)
 cv.addEventListener('pointerdown',e=>{
@@ -536,6 +538,7 @@ cv.addEventListener('pointerdown',e=>{
   if(state==='title'||state==='map'||state==='lobby'){ hitBtns(lobbyBtns,x,y); return; }
   if(inMission()&&inRect(x,y,[0,0,60,60])){openPause('button');return;}
   if(state==='win'||state==='lose'||state==='chance'){ if(t-endT>.5)hitBtns(hudBtns,x,y); return; }
+  if(state==='cards'){ if(cardOffer&&t-cardOffer.t0>.45)hitBtns(hudBtns,x,y); return; } // 뜨자마자 잘못 눌리지 않게 잠깐 기다림
   if(state==='shooting'){ffwd=ffwd===1?2.2:1;return;}
   if(state!=='aim')return;
   if(hitBtns(hudBtns,x,y))return;
@@ -592,7 +595,7 @@ function snapshot(){
     // 한 시점을 통째로 깊은 복사 — 판의 배열(caps·home·zs)을 같이 쓰면 나중 움직임이 사진에 섞임(Codex 4)
     resumeData=JSON.parse(JSON.stringify({v:1,m:curMission,groups:groups.filter(g=>!g.fleeing).map(g=>({...g,flash:0,squash:0,born:1,src:undefined})),
       orbs:orbs.map(o=>({...o})),shotsLeft,maxShots,ballsPerShot,ballBase,pocketCap,pocketGot,chipsRun,killedTotal,totalHP,shooterX:targetX,
-      legend:legend?{...legend,group:null}:null,shotsFired,bossSeen,bossDown,chanceUsed,lastShotWarned,startT:matchStartT,bait:save.bait}));
+      legend:legend?{...legend,group:null}:null,shotsFired,bossSeen,bossDown,chanceUsed,lastShotWarned,startT:matchStartT,bait:save.bait,deck,cardPicks,groupsDown,freezeCount,lastCard}));
     localStorage.setItem(RESUME_KEY,JSON.stringify(resumeData));
   }catch(e){}
 }
@@ -600,7 +603,7 @@ function saveResumeNow(){if(inMission()&&resumeData){try{localStorage.setItem(RE
 function clearResume(){resumeData=null;try{localStorage.removeItem(RESUME_KEY);}catch(e){}}
 function okResume(r){ // 이어 하기 사진 검사 — 모자라면 버리고 새 판(Codex 3)
   const num=v=>typeof v==='number'&&Number.isFinite(v),arr=Array.isArray;
-  if(!r||r.v!==1||!Number.isInteger(r.m)||r.m<0||r.m>=MISSION_DEFS.length||(r.m===CH2_TEST&&!WEB_TEST)||!unlocked(r.m))return false;
+  if(!r||r.v!==1||!Number.isInteger(r.m)||r.m<0||r.m>=MISSION_DEFS.length||(r.m===CH2_TEST?!WEB_TEST:!unlocked(r.m)))return false;
   if(!arr(r.groups)||!r.groups.length||!arr(r.orbs))return false;
   for(const g of r.groups){if(!g||!arr(g.caps)||!g.caps.length||!g.caps.every(c=>arr(c)&&c.length===4&&c.every(num))||!num(g.r)||!num(g.hp))return false;
     if(g.home&&!(arr(g.home)&&g.home.every(num)))return false;if(g.zs&&!arr(g.zs))return false;}
@@ -616,6 +619,8 @@ function resumeMission(){
   shooterX=targetX=r.shooterX;legend=r.legend;matchStartT=Date.now();chipShown=chipsRun;flyers.length=0;
   bossG=groups.find(g=>g.boss)||null;if(legend)legend.group=groups.find(g=>g.legend)||null;
   equip=[];bowlLeft=0;bowlArmed=false;legendFx=null;slowmo=0;bossFreeze=0;combo=0;
+  resetCards();if(r.deck&&typeof r.deck==='object'){for(const k in CARDS){const v=r.deck[k];if(Number.isInteger(v)&&v>0)deck[k]=Math.min(CARD_MAX_LV,v);}
+    cardPicks=Number.isInteger(r.cardPicks)?Math.min(CARD_AT.length,r.cardPicks):0;groupsDown=Number.isInteger(r.groupsDown)?r.groupsDown:0;freezeCount=Number.isInteger(r.freezeCount)?r.freezeCount:0;lastCard=CARDS[r.lastCard]?r.lastCard:null;}
   resumeData=r;banner={txt:'이어서 해요!',t:0};sfx.wave();state='aim';paused=false;
   track('match_resume',{mission:r.m+1,shots_left:shotsLeft});
 }
@@ -635,6 +640,47 @@ function fire(dir){
   launchBowl=!!(save.equipLegend&&save.legends[save.equipLegend]);
 }
 let launchBowl=false;
+
+// ================= 판 중 카드 고르기 (2챕터 시험판 — 대표 승인 2026-11-27) =================
+// 시작할 때·무리를 5개·11개 쓰러뜨렸을 때 판이 멈추고 카드 셋 중 하나를 고른다. 같은 카드를 또 고르면 Lv이 오름(최대 3)
+const CARDS={
+ icicle:{name:'고드름',desc:'눈사람을 뚫고 지나가요',col:'#8fd8ff'},
+ blizzard:{name:'눈보라',desc:'맞힌 곳에 눈덩이가 쿵',col:'#c9b8ff'},
+ freeze:{name:'얼음판',desc:'가끔 다 같이 멈춰요',col:'#9ff0ff'},
+ split:{name:'갈래 눈뭉치',desc:'벽에 맞으면 둘로 갈라져요',col:'#ffe08a'},
+ big:{name:'왕눈뭉치',desc:'눈뭉치가 커져서 잘 맞아요',col:'#ffffff'},
+ cocoa:{name:'따끈 코코아',desc:'쏠 수 있는 횟수 +2',col:'#ffb38a'},
+};
+const CARD_AT=[0,5,11],CARD_MAX_LV=3;
+let deck={},cardOffer=null,cardPicks=0,groupsDown=0,strikes=[],bolts=[],freezeCount=0,lastCard=null;
+const cardLv=k=>deck[k]||0;
+const cardsOn=()=>!!(MISSION_DEFS[curMission]&&MISSION_DEFS[curMission].cards);
+const freezeEvery=()=>Math.max(2,5-cardLv('freeze')); // Lv1 4번마다, Lv2 3번, Lv3 2번
+function resetCards(){deck={};cardOffer=null;cardPicks=0;groupsDown=0;strikes=[];bolts=[];freezeCount=0;lastCard=null;}
+function maybeOfferCards(){
+  if(!cardsOn()||state!=='aim'||banner||balls.length||cardPicks>=CARD_AT.length||groupsDown<CARD_AT[cardPicks])return false;
+  const pool=Object.keys(CARDS).filter(k=>cardLv(k)<CARD_MAX_LV);
+  for(let i=pool.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[pool[i],pool[j]]=[pool[j],pool[i]];}
+  if(!pool.length)return false;
+  cardOffer={opts:pool.slice(0,3),t0:t};state='cards';aim=null;sfx.wave();
+  track('card_offer',{mission:curMission+1,n:cardPicks+1,opts:cardOffer.opts.join(',')});return true;
+}
+function pickCard(k){
+  if(state!=='cards'||!cardOffer||!cardOffer.opts.includes(k))return;
+  deck[k]=cardLv(k)+1;cardPicks++;lastCard=k;
+  if(k==='cocoa'){shotsLeft+=2;maxShots+=2;}
+  track('card_pick',{mission:curMission+1,key:k,lv:deck[k],n:cardPicks});
+  sfx.get();buzz(25);texts.push({x:W/2,y:300,txt:`${CARDS[k].name}${deck[k]>1?' Lv.'+deck[k]:''}!`,life:1.4,c:CARDS[k].col,big:true});
+  cardOffer=null;state='aim';snapshot();
+}
+function cardStrikeTick(dt){ // 눈보라: 맞힌 무리 위로 하늘에서 큰 눈덩이
+  for(const s of strikes){s.t-=dt;if(s.t>0||s.done)continue;s.done=true;const g=s.g;if(!groups.includes(g)||g.hp<=0)continue;
+    const [lx,ly]=labelPos(g);bolts.push({x:lx,y:ly,life:.35});shake=Math.max(shake,4);sfx.thud&&sfx.thud();
+    for(let i=0;i<2&&g.hp>0;i++)hitGroup(g,lx,ly,0,-1,0);
+    for(let i=0;i<16;i++){const a=Math.PI+Math.random()*Math.PI,v=80+Math.random()*200;parts.push({x:lx,y:ly,vx:Math.cos(a)*v,vy:Math.sin(a)*v,g:400,drag:.05,life:.45,c:'#e8f2ff',r:2.5+Math.random()*2});}}
+  strikes=strikes.filter(s=>!s.done);
+  for(const b of bolts)b.life-=dt;bolts=bolts.filter(b=>b.life>0);
+}
 
 // ================= 업데이트 =================
 function update(dt){
@@ -664,6 +710,7 @@ function update(dt){
       const [lx,ly]=labelPos(g);texts.push({x:lx,y:ly-34,txt:'철퍼덕!',life:1.1,c:'#ffd23f',big:true});
       for(let i=0;i<26;i++){const a=Math.PI+Math.random()*Math.PI,s=60+Math.random()*200;parts.push({x:lx+(Math.random()-.5)*60,y:ly+14,vx:Math.cos(a)*s,vy:Math.sin(a)*s,g:500,drag:.05,life:.5+Math.random()*.3,c:Math.random()<.5?'#ffffff':'#cfe0f5',r:2.5+Math.random()*2.5});}}}
   groups=groups.filter(g=>!g.dead);
+  if(cardsOn()){cardStrikeTick(dt);maybeOfferCards();}
   if(legendFx){legendFx.t+=dt;if(legendFx.t>2.6)legendFx=null;}
   if(state==='shooting'){
     const sdt=dt*ffwd;shotTime+=dt;
@@ -671,7 +718,8 @@ function update(dt){
     if(launchQ>0){launchT-=sdt;if(launchT<=0){
       const bowl=launchBowl&&launchQ===1; launchQ--;   // 대왕 눈덩이는 맨 마지막 '마무리 한 방' (첫 공이 조준선 역할)
       launchT=(launchBowl&&launchQ===1)?.38:.09;       // 마지막 한 방 직전에 살짝 뜸
-      balls.push({x:shooterX,y:FLOOR-8,vx:launchDir[0]*SPEED,vy:launchDir[1]*SPEED,trail:[],r:bowl?11:BR,bowl,tick:0,pierce:bowl?3+(save.legends.bowling||1):0});
+      balls.push({x:shooterX,y:FLOOR-8,vx:launchDir[0]*SPEED,vy:launchDir[1]*SPEED,trail:[],r:bowl?11:BR*(1+.3*cardLv('big')),bowl,tick:0,pierce:bowl?3+(save.legends.bowling||1):0,
+        card:!bowl&&cardLv('big')>0,thru:bowl?0:cardLv('icicle'),splits:bowl?0:cardLv('split'),passG:null});
       bowl?sfx.bowl():sfx.shoot();}}
     const steps=Math.ceil(SPEED*sdt/3),h=sdt/steps;
     for(let s=0;s<steps;s++)for(const b of balls){if(!b.dead)stepBall(b,h);}
@@ -702,13 +750,19 @@ function update(dt){
 function stepBall(b,h){
   b.x+=b.vx*h;b.y+=b.vy*h;
   const r=b.r;
+  const wall=b.x<r||b.x>W-r;
   if(b.x<r){b.x=r;b.vx=Math.abs(b.vx);}
   if(b.x>W-r){b.x=W-r;b.vx=-Math.abs(b.vx);}
+  if(wall&&b.splits>0&&balls.length<90){b.splits--;balls.push({...b,vy:b.vy<0?b.vy*.75:b.vy*1.25,trail:[],passG:null});const k=SPEED/Math.hypot(balls[balls.length-1].vx,balls[balls.length-1].vy);balls[balls.length-1].vx*=k;balls[balls.length-1].vy*=k;
+    parts.push({x:b.x,y:b.y,vx:0,vy:0,g:0,drag:1,life:.25,c:'#fff',r:0,flash:14});} // 갈래 눈뭉치: 벽에 맞으면 둘로(조금 다른 각도)
   if(b.y<FIELD_TOP+r){b.y=FIELD_TOP+r;b.vy=Math.abs(b.vy);}
   for(const g of groups){
     if(g.hp<=0||g.born<0||g.fleeing)continue;
     const [d,p]=groupDist(g,b.x,b.y);
-    if(d>=g.r+r)continue;
+    if(d>=g.r+r){if(b.passG===g)b.passG=null;continue;}
+    if(b.passG===g)continue;
+    if(!b.bowl&&b.thru>0&&!g.boss&&!g.legend){b.thru--;b.passG=g;hitGroup(g,b.x,b.y,b.vx/SPEED,b.vy/SPEED,0);
+      parts.push({x:b.x,y:b.y,vx:0,vy:0,g:0,drag:1,life:.2,c:'#bfe8ff',r:0,flash:10});continue;}
     if(b.bowl){ // 관통
       if(g.boss||g.legend){b.tick-=h;if(b.tick<=0){b.tick=.12;hitGroup(g,b.x,b.y,0,-1,0);b.pierce--;b.r=Math.min(19,b.r+1.2);}}
       else{
@@ -722,7 +776,8 @@ function stepBall(b,h){
     const nx=(b.x-p[0])/(d||1),ny=(b.y-p[1])/(d||1);
     b.x=p[0]+nx*(g.r+r+.1);b.y=p[1]+ny*(g.r+r+.1);
     const vn=b.vx*nx+b.vy*ny;
-    if(vn<0){b.vx-=2*vn*nx;b.vy-=2*vn*ny;hitGroup(g,b.x-nx*g.r,b.y-ny*g.r,nx,ny,0);}
+    if(vn<0){b.vx-=2*vn*nx;b.vy-=2*vn*ny;hitGroup(g,b.x-nx*g.r,b.y-ny*g.r,nx,ny,0);
+      if(cardLv('blizzard')&&!g.legend&&Math.random()<.12*cardLv('blizzard'))strikes.push({g,t:.28});}
   }
   const sp=Math.hypot(b.vx,b.vy);
   if(Math.abs(b.vy)<sp*.12){b.vy=(b.vy<0?-1:1)*sp*.12;const k=SPEED/Math.hypot(b.vx,b.vy);b.vx*=k;b.vy*=k;}
@@ -782,6 +837,7 @@ function killGroup(g){
   if(g.plus)orbs.push({x:cx,y:Math.min(cy,FLOOR-60),ph:0});
   if(g.ball)orbs.push({x:cx+18,y:Math.min(cy,FLOOR-60),ph:1,kind:'ball'});
   groups=groups.filter(x=>x!==g);
+  if(!g.boss&&!g.legend)groupsDown++;
   if(g.boss){slowmo=1.1;texts.push({x:W/2,y:cy-60,txt:'왕눈사람 와르르!',life:2.2,c:'#ffd23f',big:true});bossG=null;bossDown=true;}
   if(g.legend&&legend){
     legend.caught=true;const k=legend.key,had=save.legends[k]||0;
@@ -821,11 +877,13 @@ function endShot(){
       totalHP-=lg.hp;}}
   if(bossDown){winNow();return;}
   const foes=groups.filter(g=>!g.legend);
-  // 한 칸씩 하강
-  for(const g of foes)g.tdy+=STEP;
+  // 한 칸씩 하강 (얼음판 카드: 몇 번에 한 번은 모두 멈춤)
+  let frozen=false;if(cardsOn()&&cardLv('freeze')){freezeCount++;if(freezeCount>=freezeEvery()){freezeCount=0;frozen=true;}}
+  if(frozen){texts.push({x:W/2,y:FLOOR-70,txt:'꽁꽁! 이번엔 안 내려와요',life:1.4,c:'#9ff0ff',big:true});sfx.chip();}
+  else for(const g of foes)g.tdy+=STEP;
   // 화면 아래쪽이 비면 다음 무리가 바로 내려옴
   const low=Math.max(...foes.map(gBottom));
-  if(low<SPAWN_BOTTOM-40){const d=SPAWN_BOTTOM-low;for(const g of foes)g.tdy+=d;}
+  if(!frozen&&low<SPAWN_BOTTOM-40){const d=SPAWN_BOTTOM-low;for(const g of foes)g.tdy+=d;} // 얼음판 차례엔 채움도 쉼
   if(bossG&&!bossSeen&&gBottom(bossG)>FIELD_TOP+40){bossSeen=true;track('boss_appear',{mission:curMission+1,shots_left:shotsLeft});
     banner={txt:groups.some(g=>!g.boss&&!g.legend&&gBottom(g)>FIELD_TOP)?'왕눈사람이 끼어들었다!':'왕눈사람 등장!',t:0,boss:true};sfx.wave();shake=10;}
   if(bossG&&bossG.thrower&&bossSeen)bossThrowTick();
@@ -1093,6 +1151,59 @@ function drawShooter(){ // 우리 편 꼬마
   }
   ctx.restore();
 }
+// 카드 그림: 테두리 선 대신 빛·그늘로 덩어리를 세움
+function drawCardIcon(k,cx,cy,s){
+  ctx.save();ctx.translate(cx,cy);
+  if(k==='icicle'){for(const [dx,h,w] of [[-s*.22,s*.62,s*.16],[0,s*.86,s*.2],[s*.22,s*.52,s*.14]]){
+      const g=ctx.createLinearGradient(dx-w,0,dx+w,0);g.addColorStop(0,'#e9f8ff');g.addColorStop(.45,'#8fd8ff');g.addColorStop(1,'#3d8fd1');
+      ctx.fillStyle=g;ctx.beginPath();ctx.moveTo(dx-w,-s*.4);ctx.lineTo(dx+w,-s*.4);ctx.lineTo(dx,-s*.4+h);ctx.closePath();ctx.fill();
+      ctx.fillStyle='rgba(255,255,255,.75)';ctx.beginPath();ctx.moveTo(dx-w*.55,-s*.38);ctx.lineTo(dx-w*.2,-s*.38);ctx.lineTo(dx-w*.05,-s*.4+h*.7);ctx.closePath();ctx.fill();}
+    const g=ctx.createLinearGradient(0,-s*.5,0,-s*.36);g.addColorStop(0,'#ffffff');g.addColorStop(1,'#c9e2f7');ctx.fillStyle=g;roundRect(ctx,-s*.42,-s*.5,s*.84,s*.14,s*.07);ctx.fill();}
+  else if(k==='blizzard'){for(const [x,y,r] of [[-s*.2,-s*.18,s*.2],[s*.05,-s*.28,s*.24],[s*.27,-s*.14,s*.18],[0,-s*.08,s*.22]]){
+      const g=ctx.createRadialGradient(x-r*.3,y-r*.4,r*.1,x,y,r);g.addColorStop(0,'#ffffff');g.addColorStop(1,'#a9a2d6');ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();}
+    const ph=(t*1.6)%1;for(const [x,o] of [[-s*.18,0],[s*.08,.4],[s*.3,.75]]){const p=(ph+o)%1;drawSnowball(x,s*.05+p*s*.38,s*.075,false);}}
+  else if(k==='freeze'){ctx.beginPath();for(let i=0;i<6;i++){const a=i/6*6.283-Math.PI/2;ctx.lineTo(Math.cos(a)*s*.42,Math.sin(a)*s*.42);}ctx.closePath();
+    const g=ctx.createLinearGradient(-s*.4,-s*.4,s*.4,s*.4);g.addColorStop(0,'#f2fdff');g.addColorStop(.5,'#9ff0ff');g.addColorStop(1,'#3aa6c9');ctx.fillStyle=g;ctx.fill();
+    ctx.fillStyle='rgba(255,255,255,.55)';ctx.beginPath();ctx.moveTo(-s*.3,-s*.12);ctx.lineTo(0,-s*.36);ctx.lineTo(s*.06,-s*.22);ctx.lineTo(-s*.2,0);ctx.closePath();ctx.fill();
+    ctx.fillStyle='rgba(20,80,120,.25)';ctx.beginPath();ctx.moveTo(s*.36,s*.2);ctx.lineTo(0,s*.42);ctx.lineTo(-s*.1,s*.3);ctx.lineTo(s*.25,s*.08);ctx.closePath();ctx.fill();}
+  else if(k==='split'){ctx.fillStyle='rgba(255,224,138,.35)';for(const sg of [-1,1]){ctx.beginPath();ctx.moveTo(0,s*.36);ctx.lineTo(sg*s*.34,-s*.22);ctx.lineTo(sg*s*.22,-s*.3);ctx.closePath();ctx.fill();}
+    drawSnowball(0,s*.3,s*.13,false);drawSnowball(-s*.3,-s*.26,s*.15,false);drawSnowball(s*.3,-s*.26,s*.15,false);}
+  else if(k==='big'){const r=s*.4;const g=ctx.createRadialGradient(-r*.35,-r*.4,r*.1,0,0,r);g.addColorStop(0,'#ffffff');g.addColorStop(.7,'#dfeaf8');g.addColorStop(1,'#93b3dc');
+    ctx.fillStyle=g;ctx.beginPath();ctx.arc(0,0,r,0,7);ctx.fill();ctx.fillStyle='rgba(255,255,255,.9)';ctx.beginPath();ctx.ellipse(-r*.35,-r*.4,r*.22,r*.13,-.6,0,7);ctx.fill();
+    ctx.fillStyle='rgba(120,150,200,.35)';ctx.beginPath();ctx.arc(r*.25,r*.2,r*.1,0,7);ctx.arc(-r*.1,r*.45,r*.07,0,7);ctx.fill();}
+  else if(k==='cocoa'){const g=ctx.createLinearGradient(-s*.3,0,s*.3,0);g.addColorStop(0,'#ff8a6a');g.addColorStop(.5,'#e2543d');g.addColorStop(1,'#9c2a20');
+    ctx.fillStyle=g;roundRect(ctx,-s*.3,-s*.18,s*.52,s*.5,s*.1);ctx.fill();
+    ctx.strokeStyle='#b8392b';ctx.lineWidth=s*.07;ctx.beginPath();ctx.arc(s*.24,s*.06,s*.12,-1.3,1.3);ctx.stroke();
+    const c=ctx.createLinearGradient(0,-s*.2,0,-s*.1);c.addColorStop(0,'#8a4a2a');c.addColorStop(1,'#5a2c16');ctx.fillStyle=c;ctx.beginPath();ctx.ellipse(-s*.04,-s*.17,s*.24,s*.06,0,0,7);ctx.fill();
+    ctx.fillStyle='rgba(255,255,255,.35)';ctx.fillRect(-s*.24,-s*.1,s*.06,s*.34);
+    ctx.strokeStyle='rgba(255,255,255,.7)';ctx.lineWidth=s*.04;ctx.lineCap='round';for(const x of [-s*.14,s*.04]){ctx.beginPath();for(let i=0;i<=8;i++){const y=-s*.26-i*s*.03;ctx.lineTo(x+Math.sin(t*4+i*.9+x)*s*.04,y);}ctx.stroke();}}
+  ctx.restore();
+}
+function drawCards(){ // 판이 멈추고 큰 카드 셋 — 고르면 바로 이어서
+  if(!cardOffer)return;hudBtns=[];
+  const k=Math.min(1,(t-cardOffer.t0)/.3);
+  fullRect(`rgba(8,12,34,${.78*k})`);
+  ctx.save();ctx.globalAlpha=k;
+  pill(W/2-130,108,260,46,'#7a5cff');txt('카드를 하나 골라요',W/2,132,24,'#fff','center');
+  txt(`${cardPicks+1}번째 · 판은 멈춰 있어요`,W/2,176,16,'#c7cdf0','center');
+  cardOffer.opts.forEach((key,i)=>{const C=CARDS[key],lv=cardLv(key),y=202+i*124+(1-k)*30,r=[18,y,W-36,112];
+    const g=ctx.createLinearGradient(0,y,0,y+112);g.addColorStop(0,'#2e3a6e');g.addColorStop(1,'#1c2448');ctx.fillStyle=g;roundRect(ctx,r[0],r[1],r[2],r[3],18);ctx.fill();
+    ctx.fillStyle=C.col;ctx.globalAlpha=k*.9;roundRect(ctx,r[0],r[1],8,r[3],4);ctx.fill();ctx.globalAlpha=k;
+    ctx.fillStyle='rgba(255,255,255,.07)';ctx.beginPath();ctx.arc(76,y+56,40,0,7);ctx.fill();
+    drawCardIcon(key,76,y+56,74);
+    txt(C.name,130,y+38,25,'#fff');
+    if(lv){ctx.font='25px Jua';const w=ctx.measureText(C.name).width;pill(136+w,y+24,64,28,C.col);txt(`Lv.${lv+1}`,168+w,y+38,16,'#1c2448','center');}
+    txt(C.desc,130,y+76,17,'#d4dcff');
+    hudBtns.push({r,fn:()=>pickCard(key)});});
+  ctx.restore();
+}
+function drawCardFx(){ // 눈보라 줄기 + 아이가 든 카드
+  for(const b of bolts){const a=Math.min(1,b.life/.35);const g=ctx.createLinearGradient(0,FIELD_TOP,0,b.y);g.addColorStop(0,'rgba(201,184,255,0)');g.addColorStop(1,`rgba(235,240,255,${.9*a})`);
+    ctx.fillStyle=g;ctx.fillRect(b.x-7*a,FIELD_TOP,14*a,b.y-FIELD_TOP);drawSnowball(b.x,b.y-(1-a)*40,10+6*a,false);}
+  if(lastCard){const x=shooterX+22,y=FLOOR-46+Math.sin(t*3)*2;ctx.fillStyle='rgba(255,255,255,.14)';ctx.beginPath();ctx.arc(x,y,17,0,7);ctx.fill();drawCardIcon(lastCard,x,y,30);}
+  if(Object.keys(deck).length){let x=12;for(const key of Object.keys(CARDS)){if(!deck[key])continue;ctx.fillStyle='rgba(0,0,0,.35)';ctx.beginPath();ctx.arc(x+13,FLOOR+6,13,0,7);ctx.fill();drawCardIcon(key,x+13,FLOOR+6,22);
+    if(deck[key]>1)txt(deck[key],x+24,FLOOR+15,14,'#ffe066','center');x+=30;}}
+}
 function drawSnowball(x,y,r,big){
   ctx.fillStyle='#ffffff';ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();
   ctx.fillStyle='rgba(170,200,240,.6)';ctx.beginPath();ctx.arc(x+r*.25,y+r*.25,r*.65,0,7);ctx.fill();
@@ -1236,8 +1347,9 @@ function renderMain(){
   drawAim();
   for(const b of balls){
     for(let i=0;i<b.trail.length;i++){const [x,y]=b.trail[i];ctx.fillStyle=`rgba(255,255,255,${i/b.trail.length*.4})`;ctx.beginPath();ctx.arc(x,y,b.r*(i/b.trail.length),0,7);ctx.fill();}
-    if(b.r>BR){ctx.save();ctx.translate(b.x,b.y);ctx.rotate(t*8);drawSnowball(0,0,b.r,true);ctx.restore();continue;}
-    drawSnowball(b.x,b.y,BR,false);
+    if(b.r>BR&&!b.card){ctx.save();ctx.translate(b.x,b.y);ctx.rotate(t*8);drawSnowball(0,0,b.r,true);ctx.restore();continue;}
+    if(b.thru>0){ctx.fillStyle='rgba(143,216,255,.35)';ctx.beginPath();ctx.arc(b.x,b.y,b.r+4,0,7);ctx.fill();}
+    drawSnowball(b.x,b.y,b.r,false);
   }
   for(const p of parts){
     if(p.flash){ctx.fillStyle=`rgba(255,255,255,${p.life*1.6})`;ctx.beginPath();ctx.arc(p.x,p.y,p.flash*(1.2-p.life*1.5),0,7);ctx.fill();continue;}
@@ -1246,6 +1358,7 @@ function renderMain(){
     ctx.globalAlpha=1;
   }
   drawShooter();
+  if(cardsOn())drawCardFx();
   ctx.restore();
   for(const x of texts){ctx.save();ctx.globalAlpha=Math.min(1,x.life*2);ctx.font=`${x.huge?30:x.big?22:16}px Jua, sans-serif`;ctx.textAlign='center';
     const tw=ctx.measureText(x.txt).width,tx=Math.max(tw/2+6,Math.min(W-tw/2-6,x.x));ctx.lineWidth=4;ctx.strokeStyle='#0d1530';ctx.strokeText(x.txt,tx,x.y);ctx.fillStyle=x.c;ctx.fillText(x.txt,tx,x.y);ctx.restore();}
@@ -1279,6 +1392,7 @@ function renderMain(){
     ctx.restore();}
   drawThrowPill();
   if(state==='chance')drawChance();
+  if(state==='cards')drawCards();
   if(state==='win'||state==='lose')drawResult();
   if(inMission())drawMenuBtn();
   if(paused)drawPause();
@@ -1433,7 +1547,7 @@ function drawMap(){
   txt('2챕터 · 별똥별 언덕',28,cy+30,21,'#fff');
   txt('쌍둥이 왕눈사람이 내려온다',28,cy+58,16,'#ffe08a');
   txt('🔒 곧 열려요',28,cy+82,15,'#c7cdf0');
-  lobbyBtns.push({r:[12,cy,W-24,ch],fn:()=>{sfx.click();if(WEB_TEST&&/ch2/.test(location.hash)){setMission(CH2_TEST);go('lobby');}else openTeaser('map');}});
+  lobbyBtns.push({r:[12,cy,W-24,ch],fn:()=>{sfx.click();if(WEB_TEST&&(CARD_TEST||/ch2/.test(location.hash))){setMission(CH2_TEST);go('lobby');}else openTeaser('map');}});
   if(save.lifetime)drawTickets(W/2,660,false);
   else if(!ticketProtected()){drawTickets(W/2-62,660,false);txt(tickets()>=TICKET_MAX?'도전권 가득':`+1까지 ${ticketWait()}`,W/2+68,660,15,'#c7cdf0');}
 }
@@ -1551,7 +1665,13 @@ function drawLobby(){
               ['ball','ballLv',lv=>BASE_BALLS+lv,'개','한 번 쏠 때 날아가는 눈뭉치'],
               ['pocket','pocketLv',lv=>BASE_POCKET+lv,'칸','판 안에서 주운 눈뭉치를 담는 칸'],
               ['bag','bagLv',lv=>BASE_BAG+lv,'칸','판마다 가져올 수 있는 구슬']];
-  rows.forEach(([key,lvk,val,unit,desc],i)=>{
+  if(MISSION_DEFS[curMission].testMax){const y=314;ctx.fillStyle='#252b4d';roundRect(ctx,12,y,W-24,250,16);ctx.fill();
+    txt('시험판이에요',W/2,y+36,24,'#ffe066','center');
+    txt('네 줄을 다 키운 상태로 시작해요',W/2,y+76,18,'#fff','center');
+    txt(`샷 ${BASE_SHOTS+UPG_COSTS.length*SHOT_STEP}번 · 한 번에 ${BASE_BALLS+UPG_COSTS.length}개`,W/2,y+108,18,'#9fd0ff','center');
+    txt('판 중간에 카드를 세 번 골라요',W/2,y+156,18,'#fff','center');
+    for(let i=0;i<6;i++)drawCardIcon(Object.keys(CARDS)[i],W/2-125+i*50,y+206,36);}
+  (MISSION_DEFS[curMission].testMax?[]:rows).forEach(([key,lvk,val,unit,desc],i)=>{
     const y=314+i*64,u=UPG[key],lv=save[lvk]||0,max=u.costs.length,cost=u.costs[lv];
     ctx.fillStyle='#252b4d';roundRect(ctx,12,y,W-24,58,14);ctx.fill();
     {if(recK===key){ctx.strokeStyle=`rgba(255,210,63,${.5+.4*Math.sin(t*5)})`;ctx.lineWidth=3;roundRect(ctx,12,y,W-24,58,14);ctx.stroke();}}
@@ -1614,6 +1734,7 @@ try{document.fonts.load('20px Jua','눈사람').then(()=>{bgCanvas=null;});}catc
   },300);
   try{if(PT_ON&&window.PT)PT.init({game:'snowman-breaker',build:BUILD,lang:'ko',endpoint:SB_URL,key:SB_KEY});}catch(e){} // 기록이 실패해도 게임은 켜짐(Codex 9)
   setTimeout(()=>{try{window.SBRestore('boot');}catch(e){}},400);
+  if(CARD_TEST){setMission(CH2_TEST);go('lobby');} // 카드 시험판: 바로 2챕터 시험 판 준비 화면
 })();
 requestAnimationFrame(loop);
 </script>
