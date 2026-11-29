@@ -948,24 +948,16 @@ function roundRect(c,x,y,w,h,r){c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,
 let KID_FLINCH=0;
 const INK='#1b2440';
 function fs(c,lw){c.fill();c.lineWidth=lw;c.strokeStyle=INK;c.stroke();}
-function drawZombie(c,x,y,s,type,ph,still){ // 동네 아이들: 외곽선 + 두 톤 명암 + 살아 있는 움직임
+// 아이 그림은 미리 구워 둔 그림을 붙임(대표 11/29 "오브젝트가 많아지면 버벅댐" — 한 명을 매번 그리면 폰에서 약 1ms, 130명이면 한 프레임이 120ms)
+// 자세는 던지기 9칸·눈동자 3칸·깜빡임·고깔 흔들림 3칸으로 나눠 처음 쓸 때 한 번만 그림. 숨쉬기·콩 뛰기·움찔·그림자는 붙일 때 그대로
+const KID_SB=24,kidSprites=new Map();let kidK=0;
+function kidBody(c,s,type,cyc,throwA,ball,blink,ex,sw){
   const P={basic:['#e2523e','#b83a2a','#c73a2a'],bucket:['#3f7ad6','#2c5aa8','#9aa6b4'],cone:['#3aa76d','#2a7d50','#2f8a58'],girl:['#e86aa6','#c24f86','#6b3b2a'],wolf:['#f2a93b','#cc8420','#d88a1f']}[type]||['#e2523e','#b83a2a','#c73a2a'];
   const [coat,coatD,hat]=P, lw=Math.max(1.4,s*.075);
-  // 움직임 계산
-  const breathe=still?0:Math.sin(t*4.2+ph);
-  const hop=still?0:Math.max(0,Math.sin(t*2.1+ph*1.7))**8*s*.12;           // 가끔 콩 뛰기
-  const fl=KID_FLINCH>0?(Math.random()-.5)*s*.12*KID_FLINCH:0;             // 맞으면 움찔
-  const cyc=(t*.55+ph*.37)%1, throwA=still?0:(cyc<.15?-cyc/.15*1.6:cyc<.22?-1.6+(cyc-.15)/.07*2.6:cyc<.4?1-(cyc-.22)/.18:0); // 와인드업 → 던지기
-  const blink=!still&&((t*.8+ph)%3.3)<.12;
-  const look=Math.max(-1,Math.min(1,(shooterX-x)/160));
-  c.save();c.translate(x+fl,y-hop);
-  // 그림자
-  c.fillStyle='rgba(5,15,40,.28)';c.beginPath();c.ellipse(0,s*.58+hop,s*.36*(1-hop/s),s*.09,0,0,7);c.fill();
-  c.scale(1-breathe*.035,1+breathe*.035);
   // 던지는 팔 (몸 뒤)
   c.save();c.translate(s*.26,s*.18);c.rotate(-.9+throwA);
   c.fillStyle=coatD;c.beginPath();c.ellipse(s*.2,0,s*.2,s*.09,0,0,7);fs(c,lw);
-  if(cyc<.2||still){c.fillStyle='#fff';c.beginPath();c.arc(s*.42,0,s*.11,0,7);fs(c,lw*.8);}
+  if(ball){c.fillStyle='#fff';c.beginPath();c.arc(s*.42,0,s*.11,0,7);fs(c,lw*.8);}
   c.restore();
   // 몸(패딩): 두 톤
   c.fillStyle=coat;c.beginPath();c.ellipse(0,s*.3,s*(type==='wolf'?.42:.35),s*.3,0,0,7);fs(c,lw);
@@ -978,7 +970,6 @@ function drawZombie(c,x,y,s,type,ph,still){ // 동네 아이들: 외곽선 + 두
   c.save();c.beginPath();c.arc(0,-s*.14,s*.3,0,7);c.clip();c.fillStyle='rgba(220,140,110,.28)';c.beginPath();c.arc(s*.12,-s*.02,s*.3,0,7);c.fill();c.restore();
   c.fillStyle='rgba(255,100,100,.5)';c.beginPath();c.arc(-s*.17,-s*.05,s*.055,0,7);c.arc(s*.17,-s*.05,s*.055,0,7);c.fill();
   // 눈: 흰자 + 눈동자(쏘는 아이 쪽을 봄) + 하이라이트, 가끔 깜빡
-  const ex=look*s*.035;
   if(blink){c.strokeStyle=INK;c.lineWidth=lw;c.beginPath();c.moveTo(-s*.15,-s*.15);c.lineTo(-s*.05,-s*.15);c.moveTo(s*.05,-s*.15);c.lineTo(s*.15,-s*.15);c.stroke();}
   else{
     c.fillStyle='#fff';c.beginPath();c.ellipse(-s*.1,-s*.16,s*.068,s*.08,0,0,7);c.ellipse(s*.1,-s*.16,s*.068,s*.08,0,0,7);c.fill();
@@ -990,12 +981,34 @@ function drawZombie(c,x,y,s,type,ph,still){ // 동네 아이들: 외곽선 + 두
   // 모자류 (외곽선 포함)
   if(type==='basic'){c.fillStyle=hat;c.beginPath();c.arc(0,-s*.22,s*.31,Math.PI,0);c.closePath();fs(c,lw);c.fillStyle='#fff';c.beginPath();c.rect(-s*.32,-s*.26,s*.64,s*.09);fs(c,lw*.8);c.beginPath();c.arc(0,-s*.56,s*.08,0,7);fs(c,lw*.8);}
   if(type==='bucket'){c.fillStyle=hat;c.beginPath();c.moveTo(-s*.31,-s*.24);c.lineTo(s*.31,-s*.24);c.lineTo(s*.22,-s*.62);c.lineTo(-s*.22,-s*.62);c.closePath();fs(c,lw);c.fillStyle='rgba(255,255,255,.55)';c.fillRect(-s*.17,-s*.56,s*.07,s*.26);}
-  if(type==='cone'){c.fillStyle=hat;c.beginPath();c.moveTo(-s*.31,-s*.22);c.lineTo(s*.31,-s*.22);c.lineTo(s*.06+Math.sin(t*3+ph)*s*.04,-s*.78);c.closePath();fs(c,lw);c.fillStyle='#fff';c.beginPath();c.arc(s*.06+Math.sin(t*3+ph)*s*.04,-s*.8,s*.09,0,7);fs(c,lw*.8);c.beginPath();c.rect(-s*.32,-s*.27,s*.64,s*.07);fs(c,lw*.8);}
+  if(type==='cone'){c.fillStyle=hat;c.beginPath();c.moveTo(-s*.31,-s*.22);c.lineTo(s*.31,-s*.22);c.lineTo(s*.06+sw*s,-s*.78);c.closePath();fs(c,lw);c.fillStyle='#fff';c.beginPath();c.arc(s*.06+sw*s,-s*.8,s*.09,0,7);fs(c,lw*.8);c.beginPath();c.rect(-s*.32,-s*.27,s*.64,s*.07);fs(c,lw*.8);}
   if(type==='girl'){c.fillStyle=hat;c.beginPath();c.arc(0,-s*.23,s*.3,Math.PI,0);c.closePath();fs(c,lw);c.fillStyle='#ff8fc0';c.beginPath();c.arc(-s*.31,-s*.14,s*.1,0,7);fs(c,lw*.8);c.beginPath();c.arc(s*.31,-s*.14,s*.1,0,7);fs(c,lw*.8);}
   if(type==='wolf'){c.fillStyle=hat;c.beginPath();c.arc(0,-s*.16,s*.37,Math.PI*.95,Math.PI*2.05);fs(c,lw);c.fillStyle='#fff3e0';c.beginPath();c.arc(0,-s*.16,s*.34,Math.PI*1.08,Math.PI*1.92);c.lineTo(0,-s*.16);c.fill();
     c.fillStyle='#ffdcbf';c.beginPath();c.arc(0,-s*.13,s*.24,0,7);fs(c,lw*.8);
     if(!blink){c.fillStyle=INK;c.beginPath();c.arc(-s*.08+ex,-s*.14,s*.04,0,7);c.arc(s*.08+ex,-s*.14,s*.04,0,7);c.fill();c.fillStyle='#fff';c.beginPath();c.arc(-s*.09+ex,-s*.16,s*.013,0,7);c.arc(s*.07+ex,-s*.16,s*.013,0,7);c.fill();}
     c.strokeStyle='#8a3b2b';c.lineWidth=s*.04;c.beginPath();c.arc(0,-s*.06,s*.05,.2,Math.PI-.2);c.stroke();}
+}
+function kidSprite(type,q,blink,lq,swq,still){
+  const k=Math.min(3,scale*dpr);if(k!==kidK){kidSprites.clear();kidK=k;}
+  const key=type+'|'+q+'|'+(blink?1:0)+'|'+lq+'|'+swq+'|'+(still?1:0);let cv2=kidSprites.get(key);
+  if(!cv2){const S=KID_SB;cv2=document.createElement('canvas');cv2.width=Math.ceil(2*S*k);cv2.height=Math.ceil(1.75*S*k);
+    const c=cv2.getContext('2d');c.setTransform(k,0,0,k,S*k,S*k);
+    const cyc=still?.5:q<8?(q+.5)*.05:.5, throwA=(still||q>=8)?0:(cyc<.15?-cyc/.15*1.6:cyc<.22?-1.6+(cyc-.15)/.07*2.6:1-(cyc-.22)/.18);
+    kidBody(c,S,type,cyc,throwA,still||cyc<.2,blink,lq*S*.035,swq*.04);kidSprites.set(key,cv2);}
+  return cv2;
+}
+function drawZombie(c,x,y,s,type,ph,still){ // 동네 아이들: 외곽선 + 두 톤 명암 + 살아 있는 움직임
+  const breathe=still?0:Math.sin(t*4.2+ph);
+  const hop=still?0:Math.max(0,Math.sin(t*2.1+ph*1.7))**8*s*.12;           // 가끔 콩 뛰기
+  const fl=KID_FLINCH>0?(Math.random()-.5)*s*.12*KID_FLINCH:0;             // 맞으면 움찔
+  const cyc=(t*.55+ph*.37)%1, q=still?8:cyc<.4?Math.floor(cyc/.05):8;   // 와인드업 → 던지기
+  const blink=!still&&((t*.8+ph)%3.3)<.12;
+  const lq=Math.round(Math.max(-1,Math.min(1,(shooterX-x)/160)));
+  const swq=type==='cone'&&!still?Math.round(Math.sin(t*3+ph)):0;
+  c.save();c.translate(x+fl,y-hop);
+  c.fillStyle='rgba(5,15,40,.28)';c.beginPath();c.ellipse(0,s*.58+hop,s*.36*(1-hop/s),s*.09,0,0,7);c.fill();
+  c.scale(1-breathe*.035,1+breathe*.035);
+  c.drawImage(kidSprite(type,q,blink,lq,swq,!!still),-s,-s,2*s,1.75*s);
   c.restore();
 }
 function drawBossBody(g){ // 왕눈사람
@@ -1228,7 +1241,7 @@ function renderMain(){
     ctx.save();ctx.strokeStyle=steps<=2?'rgba(220,40,60,.85)':'rgba(220,40,60,.35)';ctx.lineWidth=2;ctx.setLineDash([8,6]);ctx.beginPath();ctx.moveTo(6,DANGER);ctx.lineTo(W-6,DANGER);ctx.stroke();ctx.restore();
     if(steps<=4){pill(W-120,DANGER-30,112,26,'rgba(160,20,30,.85)');txt(`${steps}칸 남음`,W-64,DANGER-17,16,'#fff','center');}}}
   ctx.save();ctx.beginPath();ctx.rect(0,FIELD_TOP,W,H);ctx.clip();
-  for(const g of groups)drawGroup(g);
+  for(const g of groups){if(Math.max(...g.caps.map(c=>Math.max(c[1],c[3])))+g.r*1.3<FIELD_TOP)continue;drawGroup(g);} // 위에서 기다리는 무리(안 보임)는 건너뜀
   ctx.restore();
   for(const c of corpses){ctx.save();ctx.globalAlpha=Math.min(1,c.life*2);ctx.translate(c.x,c.y);ctx.rotate(c.rot);
     if(c.missile&&!c.used){ctx.fillStyle='rgba(255,184,107,.35)';ctx.beginPath();ctx.arc(0,0,c.s*.7,0,7);ctx.fill();}
