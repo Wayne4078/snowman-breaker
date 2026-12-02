@@ -1304,7 +1304,7 @@ function drawChance(){
   if(left<=0){track('chance_timeout',{mission:curMission+1});loseNow();return;}
   fullRect(`rgba(8,10,25,${.65*k})`);
   ctx.save();ctx.globalAlpha=k;
-  ctx.fillStyle='#2a3558';roundRect(ctx,24,180,W-48,280,20);ctx.fill();
+  ctx.fillStyle='#2a3558';roundRect(ctx,24,180,W-48,380,20);ctx.fill();
   ctx.fillStyle='#3f6fc4';roundRect(ctx,24,180,W-48,62,20);ctx.fill();ctx.fillRect(24,220,W-48,22);
   txt(chanceReason==='shots'?'눈뭉치가 다 떨어졌어요!':'애들이 코앞까지 왔어요!',W/2,203,20,'#fff','center');
   txt('핫초코 한 잔 마시고 샷 +3!',W/2,230,17,'#dfe8ff','center');
@@ -1319,12 +1319,14 @@ function drawChance(){
   if(reviveOk)bigBtn(fb,reviveAd?'광고 보고 부활':'무료로 부활','#2f8cff','#fff',reviveAd?18:20);
   if(chipRev){ctx.fillStyle=save.chips>=3?'#ffd23f':'#5a5f80';roundRect(ctx,cb[0],cb[1],cb[2],cb[3],16);ctx.fill();drawChip(cb[0]+22,cb[1]+31,11);txt('3개로 부활',cb[0]+78,cb[1]+32,17,save.chips>=3?'#3a2a00':'#c7cdf0','center');}
   txt(firstFree?'처음 한 번은 무료로 드려요':!reviveOk&&!chipRev?'구슬로 업그레이드하면 부활도 열려요':'부활은 판마다 한 번',W/2,448,15,firstFree?'#ffe066':'#8a93c0','center');
-  ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(W-44,186,20,0,7);ctx.fill();txt('✕',W-44,187,20,'#2a3558','center');
+  // 부활은 선택: 그만하는 쪽도 큰 버튼으로, 그만하면 어떻게 되는지 한 줄(대표 11/29 "광고는 선택, 컨티뉴의 선택")
+  const nb=[40,470,W-80,56];bigBtn(nb,'괜찮아요, 다시 할래요','#3b4270','#fff',19);
+  txt(ticketProtected()||save.lifetime?'그만해도 모은 구슬은 그대로예요':'그만해도 구슬은 그대로 · 도전권 1장만 써요',W/2,542,15,'#c7cdf0','center');
   ctx.restore();
   if(reviveOk)hudBtns.push({r:fb,fn:()=>{if(state!=='chance'||chanceUsed)return;const free=!save.freeRevUsed,ad=!free&&!save.lifetime; // 누른 순간 값으로 다시 판단
     if(ad)showRewardAd('revive',()=>useChance('cocoa'));else{if(free){save.freeRevUsed=1;persist();track('revive_free_first',{mission:curMission+1});}useChance('cocoa');}}});
   if(chipRev)hudBtns.push({r:cb,fn:()=>{if(state!=='chance'||chanceUsed)return;if(save.chips>=3){save.chips-=3;persist();track('revive_chips',{mission:curMission+1});useChance('cocoa');}else sfx.full();}});
-  hudBtns.push({r:[W-74,156,60,60],fn:()=>{track('chance_decline',{mission:curMission+1});loseNow();}});
+  hudBtns.push({r:[40,470,W-80,56],fn:()=>{if(state!=='chance')return;track('chance_decline',{mission:curMission+1});loseNow();}});
 }
 function recommendUpgrade(){ // 지금 살 수 있는 것 중 승리에 가장 도움 되는 순서: 한 번에 → 샷 수 → 눈뭉치 주머니 → 구슬 주머니
   const rows=[['ball','ballLv','한 번에',l=>BASE_BALLS+l+'개'],['shot','shotLv','샷 수',l=>BASE_SHOTS+l*SHOT_STEP+'번'],['pocket','pocketLv','눈뭉치 주머니',l=>BASE_POCKET+l+'칸'],['bag','bagLv','구슬 주머니',l=>BASE_BAG+l+'칸']];
