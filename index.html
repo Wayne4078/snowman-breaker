@@ -535,7 +535,8 @@ cv.addEventListener('pointerdown',e=>{
   if(state==='teaser'){ if(hitBtns(teaserBtns,x,y))return; if(t-teaserT>1.5){sfx.click();try{CH2_VID.pause();}catch(e){}go('map');} return; }
   if(state==='title'||state==='map'||state==='lobby'){ hitBtns(lobbyBtns,x,y); return; }
   if(inMission()&&inRect(x,y,[0,0,60,60])){openPause('button');return;}
-  if(state==='win'||state==='lose'||state==='chance'){ if(t-endT>.5)hitBtns(hudBtns,x,y); return; }
+  if(state==='win'&&t-endT<resDelay()){endT=t-resDelay();return;} // 누르면 꽃가루 건너뛰고 결과로
+  if(state==='win'||state==='lose'||state==='chance'){ if(t-endT-resDelay()>.5)hitBtns(hudBtns,x,y); return; }
   if(state==='shooting'){ffwd=ffwd===1?2.2:1;return;}
   if(state!=='aim')return;
   if(hitBtns(hudBtns,x,y))return;
@@ -550,7 +551,7 @@ cv.addEventListener('pointerup',()=>{
 });
 cv.addEventListener('pointercancel',()=>{aim=null;});
 let firstTouch=false;
-function go(s){const from=state;state=s;paused=false;aim=null;texts=[];if(s==='lobby')startNudge=0;track('screen_view',{screen:s,from});if(s==='title')track('title_view',{state:loadResume()?'resume':save.plays?'returning':'new'});}
+function go(s){const from=state;if(from==='win')CF.stop();state=s;paused=false;aim=null;texts=[];if(s==='lobby')startNudge=0;track('screen_view',{screen:s,from});if(s==='title')track('title_view',{state:loadResume()?'resume':save.plays?'returning':'new'});}
 
 // ================= 잠깐 쉬기 · 뒤로 가기 · 이어 하기 =================
 function guardBack(){try{history.pushState({sb:1},'');}catch(e){}}
@@ -631,6 +632,7 @@ function updateAim(x,y){
 function fire(dir){
   if(shotsLeft<=0||groups.some(g=>g.fly))return;
   if(!save.firstShot){save.firstShot=1;persist();track('first_action',{since_open_s:Math.round((Date.now()-T0)/1000)});}
+  if(tutOn()){save.tutAim=1;persist();track('tutorial_complete',{step:'aim'});}
   state='shooting';shotsLeft--;launchQ=ballsPerShot;launchT=0;launchDir=dir;nextX=null;combo=0;shotTime=0;ffwd=1;springUsed=false;
   launchBowl=!!(save.equipLegend&&save.legends[save.equipLegend]);
 }
@@ -867,8 +869,52 @@ function spawnBoss(){
   bossG=makeGroup(WAVES[WAVES.length-1][0]);bossG.justIn=true;bossG.born=0;groups.push(bossG);
   banner={txt:groups.some(g=>!g.boss&&!g.legend)?'왕눈사람이 끼어들었다!':'왕눈사람 등장!',t:0,boss:true};sfx.wave();shake=10;
 }
+// ===== 판 끝 꽃가루(공용 장부 「판 끝 꽃가루 v1」 값 그대로 — 양옆 판 높이에서 0.45·0.7·1.05초에 차례로, 결과 카드는 2.6초 뒤, 누르면 바로) =====
+const RES_WIN_DELAY=2.6;
+const CF=(()=>{let fire=null;
+ function get(){if(fire)return fire;if(typeof confetti!=='function')return null;const c=document.createElement('canvas');c.style.cssText='position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:50';document.body.appendChild(c);
+  fire=confetti.create(c,{resize:true,useWorker:false,disableForReducedMotion:true});return fire;}
+ function burst(){const f=get();if(!f)return;const o={spread:55,startVelocity:30,gravity:.5,decay:.92,ticks:320,scalar:1.05,colors:['#ffd23f','#ff6b6b','#7fd3ff','#ffffff','#8be28b','#ff9ad5']};
+  const go=(n,a,v,x,y)=>{try{f(Object.assign({},o,{particleCount:n,angle:a,startVelocity:v,origin:{x,y}}));}catch(e){}};
+  setTimeout(()=>go(35,40,30,-.02,.45),450);setTimeout(()=>go(35,140,30,1.02,.45),700);setTimeout(()=>{go(20,45,24,-.02,.4);go(20,135,24,1.02,.4);},1050);}
+ function stop(){try{fire&&fire.reset();}catch(e){}}
+ return {burst,stop};})();
+const resDelay=()=>state==='win'?RES_WIN_DELAY:0; // 이긴 판은 꽃가루 보는 동안 결과 카드를 늦게
+// ===== 첫 판 「손잡고 알려 주기」(공용 장부, 사탕 가게 방식) — 판 어둡게+할 곳만 밝힘·손가락이 끄는 시늉, 처음 한 번만 =====
+let tutShown=false;
+const tutOn=()=>state==='aim'&&curMission===0&&!save.tutAim&&!banner&&!paused&&shotsLeft===maxShots;
+function tutTarget(){const vis=groups.filter(g=>!g.boss&&!g.legend&&!g.fly&&gTop(g)>FIELD_TOP+20&&gBottom(g)<DANGER);if(!vis.length)return null;
+  return vis.reduce((a,b)=>gBottom(b)>gBottom(a)?b:a);}
+function drawHand(x,y,press){ // 코드로 그린 손가락(테두리선 없이 명암으로)
+  ctx.save();ctx.translate(x,y);ctx.rotate(-.35);const s=1-press*.12;ctx.scale(s,s);
+  ctx.fillStyle='rgba(5,10,30,.28)';ctx.beginPath();ctx.ellipse(6,10,14,8,0,0,7);ctx.fill();
+  const sk=ctx.createLinearGradient(-12,0,14,0);sk.addColorStop(0,'#e9a985');sk.addColorStop(.45,'#ffd9bd');sk.addColorStop(1,'#e2a07c');
+  ctx.fillStyle=sk;roundRect(ctx,-11,-6,22,62,11);ctx.fill();                 // 검지
+  ctx.beginPath();ctx.ellipse(10,62,24,20,0,0,7);ctx.fill();                  // 손등
+  ctx.fillStyle='rgba(255,240,230,.75)';roundRect(ctx,-6,-2,12,15,6);ctx.fill(); // 손톱
+  ctx.fillStyle='rgba(180,110,80,.35)';ctx.fillRect(-8,24,16,2);ctx.fillRect(-7,36,14,2); // 마디
+  ctx.restore();
+}
+function drawTut(){
+  const g=tutTarget();if(!g)return;
+  if(!tutShown){tutShown=true;track('tutorial_begin',{step:'aim'});}
+  const [gx,gy]=labelPos(g),sx=shooterX,sy=FLOOR-8,dx=gx-sx,dy=gy-sy,L=Math.hypot(dx,dy),ux=dx/L,uy=dy/L;
+  const holding=aim&&aim.on;
+  ctx.save();ctx.fillStyle=`rgba(5,10,30,${holding?.25:.55})`;ctx.beginPath();ctx.rect(VL(),VT(),VR()-VL(),VB()-VT());
+  ctx.moveTo(sx+70,sy);ctx.arc(sx,sy,70,0,7);ctx.moveTo(gx+g.r+26,gy);ctx.arc(gx,gy,g.r+26,0,7);ctx.fill('evenodd');ctx.restore();
+  // 안내 글(14px 이상, 크게)
+  ctx.save();ctx.translate(W/2,FIELD_TOP+52);ctx.fillStyle='rgba(20,40,90,.94)';roundRect(ctx,-160,-34,320,68,16);ctx.fill();
+  txt('꾹 누른 채 끌어서 조준해요',0,-12,21,'#fff','center');txt('손을 떼면 눈덩이가 날아가요!',0,16,18,'#ffe066','center');ctx.restore();
+  if(holding)return; // 직접 누르는 동안은 손가락 시늉을 거둠
+  const T=2.4,k=(t%T)/T;let d,press,a=1;
+  if(k<.12){d=0;press=k/.12;a=k/.12;}else if(k<.6){d=(k-.12)/.48;press=1;}else if(k<.72){d=1;press=1;}else{d=1;press=1-Math.min(1,(k-.72)/.08);a=1-Math.max(0,(k-.8)/.2);}
+  const e=1-Math.pow(1-d,3),reach=Math.min(150,L*.55),hx=sx+ux*(40+reach*e),hy=sy+uy*(40+reach*e);
+  if(press>.5){ctx.save();ctx.globalAlpha=.8*a;ctx.strokeStyle='#ffffff';ctx.lineWidth=3;ctx.setLineDash([2,10]);ctx.lineCap='round';ctx.beginPath();ctx.moveTo(sx,sy);ctx.lineTo(sx+ux*Math.min(L,L*(.35+.65*e)),sy+uy*Math.min(L,L*(.35+.65*e)));ctx.stroke();ctx.restore();}
+  if(k>=.72&&k<.8){const r=(k-.72)/.08;ctx.save();ctx.globalAlpha=1-r;ctx.strokeStyle='#ffe066';ctx.lineWidth=3;ctx.beginPath();ctx.arc(hx,hy,10+r*26,0,7);ctx.stroke();ctx.restore();}
+  ctx.save();ctx.globalAlpha=a;drawHand(hx+6,hy+14,press);ctx.restore();
+}
 function finishMatch(win){
-  state=win?'win':'lose';endT=t;resChipShown=0;for(let i=0;i<chipsRun;i++)fly(chipSlotX(Math.min(i,5)),FLOOR+70,W/2+52,294,.45+i*.14,()=>{resChipShown++;chipBump=t;sfx.chip();},12);save.chips+=chipsRun;lastSpent=win?false:spendTicket('lose');
+  state=win?'win':'lose';endT=t;resChipShown=0;if(win)CF.burst();for(let i=0;i<chipsRun;i++)fly(chipSlotX(Math.min(i,5)),FLOOR+70,W/2+52,294,resDelay()+.45+i*.14,()=>{resChipShown++;chipBump=t;sfx.chip();},12);save.chips+=chipsRun;lastSpent=win?false:spendTicket('lose');
   const first=!save.cleared[curMission]&&win;if(win)save.cleared[curMission]=true;if(first&&curMission===CH1_COUNT-1&&!save.teaserSeen)save.teaserPending=1;persist();clearResume();
   track('match_complete',{mission:curMission+1,result:win?'win':'lose',first_clear:first?1:0,shots_left:shotsLeft,shots_fired:shotsFired,killed:killedTotal,total:totalHP,
     boss_hp_left:bossG?bossG.hp:0,chips:chipsRun,legend:legend?(legend.caught?'caught':legend.fled?'fled':legend.spawned?'missed':'none'):'none',chance_used:chanceUsed?1:0,
@@ -1175,7 +1221,7 @@ function drawHUD(){
   else{txt('전설 공 없음',22,iy-8,16,'#9aa3c8');txt('전설의 고수를 맞히면 생겨요',22,iy+11,14,'#7c86b0');}
   if(save.bait){pill(214,iy-22,138,44,'rgba(255,210,63,.15)');drawPin(232,iy,15);txt('군고구마',250,iy-8,16,'#fff');txt('애들이 더 몰려옴',250,iy+11,13,'#ffb86b');}
   if(state==='shooting')txt(ffwd>1?'▶▶ 빨리 감는 중':'화면을 누르면 빨리 감기',W/2,FLOOR+36,16,ffwd>1?'#c0392b':'#4a5a8a','center');
-  else if(state==='aim'&&shotsLeft===maxShots&&curMission===0)txt('누르고 끌어서 조준, 떼면 발사!',W/2,FLOOR+36,17,'#2a3a6a','center');
+  else if(state==='aim'&&shotsLeft===maxShots&&curMission===0&&!tutOn())txt('누르고 끌어서 조준, 떼면 발사!',W/2,FLOOR+36,17,'#2a3a6a','center');
 }
 function drawMenuBtn(){ // 잠깐 쉬기 버튼 (왼쪽 위, 48px 이상)
   const [x,y,w,h]=menuBtn;ctx.fillStyle='rgba(0,0,0,.5)';roundRect(ctx,x,y,w,h,12);ctx.fill();
@@ -1268,6 +1314,7 @@ function renderMain(){
     ctx.save();ctx.font='18px Jua, sans-serif';ctx.textAlign='center';ctx.lineWidth=4;ctx.strokeStyle='#300';ctx.strokeText('마지막 샷!',W/2,FLOOR-70);ctx.fillStyle='#fff';ctx.fillText('마지막 샷!',W/2,FLOOR-70);ctx.restore();
   }
   drawHUD();
+  if(tutOn())drawTut();
   if(banner){const k=banner.t,a=k<.2?k/.2:k>1.3?(1.6-k)/.3:1,s=k<.2?.6+k*2:1;
     ctx.save();ctx.globalAlpha=Math.max(0,a);ctx.translate(W/2,300);ctx.scale(s,s);
     ctx.fillStyle=banner.legend?'#b8862a':banner.boss?'#c0303f':'#3f6fc4';roundRect(ctx,-120,-28,240,56,14);ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=3;ctx.stroke();
@@ -1334,8 +1381,8 @@ function recommendUpgrade(){ // 지금 살 수 있는 것 중 승리에 가장 �
   return null;
 }
 function drawResult(){
-  hudBtns=[];
-  const k=Math.min(1,(t-endT)/.4),win=state==='win';
+  hudBtns=[];if(t-endT<resDelay())return; // 이긴 판: 꽃가루 보는 동안
+  const k=Math.min(1,(t-endT-resDelay())/.4),win=state==='win';
   fullRect(`rgba(8,10,25,${.7*k})`);
   ctx.save();ctx.globalAlpha=k;ctx.translate(W/2,290);
   ctx.fillStyle='#2a2f4a';roundRect(ctx,-156,-118,312,262,20);ctx.fill();
@@ -1629,6 +1676,7 @@ try{document.fonts.load('20px Jua','눈사람').then(()=>{bgCanvas=null;});}catc
 })();
 requestAnimationFrame(loop);
 </script>
+<script src="./lib/canvas-confetti-1.9.3.js"></script>
 <script type="module" src="./src/toss.js"></script>
 </body>
 </html>

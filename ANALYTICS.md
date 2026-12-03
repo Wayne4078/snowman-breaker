@@ -13,6 +13,7 @@
 | | `title_play` | action: new / start / continue / map |
 | | `first_touch` | since_open_s |
 | 활성 | `first_action` (생애 첫 발사) | since_open_s |
+| 온보딩 | `tutorial_begin` (1번 미션 첫 판, 손가락 조준 안내가 뜸) · `tutorial_complete` (안내 중 첫 발사) — 처음 한 번만 | step(aim) |
 | 화면 | `screen_view` | screen, from |
 | | `mission_select` | mission, cleared |
 | 준비 | `upgrade_buy` | key(shot/ball/pocket/bag), lv, chips_left |
@@ -41,7 +42,7 @@
 | 예고 | `teaser_view` (2챕터 쿠키 영상) | via: clear(5번 첫 클리어) / map(잠긴 카드) |
 
 ## 퍼널 (첫날)
-app_open → loading_complete → title_view → title_play → first_action → match_start → match_complete(1판) → rematch / 다음 미션 → match_complete(3판, 마케팅 '진짜 유저')
+app_open → loading_complete → title_view → title_play → tutorial_begin → first_action(=tutorial_complete) → match_start → match_complete(1판) → rematch / 다음 미션 → match_complete(3판, 마케팅 '진짜 유저')
 
 ## 마케팅 전환
 - 설치·열기: `first_open`

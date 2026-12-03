@@ -25,7 +25,7 @@ ok('한마디_질문_없음',R.nofb);
 R.pause=await p.evaluate(()=>{startMission(0);banner=null;state='aim';openPause('t');render();return pauseBtns.length===6;});
 ok('쉬기_버튼6개',R.pause);
 // 5 이긴 뒤 구슬 쓰러 가기 → 다음 미션 준비
-R.next=await p.evaluate(()=>{paused=false;save.chips=5;setMission(0);startMission(0);finishMatch(true);render();hudBtns[0].fn();return state==='lobby'&&curMission===1;});
+R.next=await p.evaluate(()=>{paused=false;save.chips=5;setMission(0);startMission(0);finishMatch(true);t+=resDelay();render();hudBtns[0].fn();return state==='lobby'&&curMission===1;});
 ok('이긴뒤_다음미션',R.next);
 // 6 봇으로 1번 미션 한 판 끝까지(오류 없이)
 R.play=await p.evaluate(()=>{save.shotLv=3;save.ballLv=3;setMission(0);startMission(0);for(let s=0;s<60&&(state==='aim'||state==='chance');s++){for(let k=0;k<200&&banner;k++)update(1/60);if(state==='chance'){useChance('cocoa');continue;}const g=groups.find(g=>g.born>0)||bossG;if(!g)break;const [x,y]=labelPos(g);let dx=x-shooterX,dy=Math.min(-20,y-(FLOOR-6)),l=Math.hypot(dx,dy);fire([dx/l,dy/l]);for(let k=0;k<1200&&state==='shooting';k++)update(1/30);}return state;});
