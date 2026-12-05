@@ -80,7 +80,7 @@ const WEB_TEST=SB_TARGET==='web'; // 가짜 결제·가짜 광고·#ch2·#events
 const W=360,H=700;
 const FIELD_TOP=56, FLOOR=560;
 const BR=6.5, SPEED=600;
-const BASE_SHOTS=10, SHOT_STEP=2, BASE_BALLS=3, BASE_BAG=2, BASE_POCKET=1;
+const BASE_SHOTS=10, SHOT_STEP=2, BASE_BALLS=3, BASE_BAG=2, BASE_POCKET=3; // 주머니 1→3칸(대표 12/6 "공 하나씩 주워서 늘리는 재미가 앞부분에 빠져 있다")
 const cv=document.getElementById('c'),ctx=cv.getContext('2d');
 let scale=1,dpr=1,ox=0,oy=0,vw=360,vh=700;
 // 화면 맞춤: 판(360×700)을 화면에 꽉 차게 키우고, 남는 곳은 배경을 이어 칠한다
@@ -404,8 +404,8 @@ const TPL=[
 // 골목 챕터 미션 5개 — 손으로 짠 무리 3벌(TPL)을 뒤집고(m) 순서를 바꾸고 체력을 불려(hp×) 쓴다
 const CHAPTER='골목';
 const MISSION_DEFS=[
- {name:'골목 눈싸움',  sub:'동네 꼬마들이 모였다',     order:['0','1','2'],              mul:0.5, boss:14}, // 배우는 판: 처음 손님이 무료 부활 한 번이면 대개 이김(대표 11/29 "초반이 빡빡하다")
- {name:'놀이터 미끄럼틀',sub:'미끄럼틀 위에 진을 쳤다', order:['1m','0','2m','1'],        mul:1.0, boss:36}, // 11/29: 업그레이드 3단계면 부활 없이 대개 넘음
+ {name:'골목 눈싸움',  sub:'동네 꼬마들이 모였다',     order:['0','1','2'],              mul:0.7, boss:14, balls:5}, // 배우는 판: 처음 손님이 무료 부활 한 번이면 대개 이김(대표 11/29 "초반이 빡빡하다"); 12/6 공 무리 5개·주머니 3칸으로 쉬워진 만큼 mul 0.5→0.7(봇 120판 83%)
+ {name:'놀이터 미끄럼틀',sub:'미끄럼틀 위에 진을 쳤다', order:['1m','0','2m','1'],        mul:1.0, boss:36, balls:5}, // 11/29: 업그레이드 3단계면 부활 없이 대개 넘음
  {name:'학교 앞 문방구',sub:'하굣길 매복 작전',         order:['2','0m','1','2m'],        mul:2.0, boss:95},
  {name:'시장 골목',    sub:'붕어빵 냄새 따라 몰려온다', order:['0m','1m','2','0','1'],    mul:2.7, boss:150},
  {name:'뒷산 썰매장',  sub:'왕눈사람의 본거지',         order:['1','2m','0','1m','2','0m'],mul:2.8, boss:240},
@@ -479,6 +479,11 @@ function buildColumn(){ // 한 스테이지 = 무리들이 세로로 쭉 이어�
   for(const g of groups){shiftGroup(g,-120);g.tdy=120;}
   groups.forEach((g,k)=>g.born=-Math.min(k,10)*.05);
 }
+function addBallGroups(n){ // 앞 미션: 공 주는 무리를 고르게 더 깔아 두세 발마다 「눈뭉치 +1」(대표 12/6)
+  const have=groups.filter(g=>g.ball).length;let need=n-have;if(need<=0)return;
+  const cand=groups.filter(g=>!g.boss&&!g.ball&&!g.legend).sort((a,b)=>gBottom(b)-gBottom(a));if(!cand.length)return;
+  const step=cand.length/(need+1);for(let i=1;i<=need;i++){const g=cand[Math.min(cand.length-1,Math.floor(i*step))];g.ball=true;}
+}
 function startMission(i){
   if(i===undefined)i=curMission;setMission(i);save.mission=i;
   matchStartT=Date.now();save.plays=(save.plays||0)+1;persist();
@@ -493,7 +498,7 @@ function startMission(i){
   if(legendOpen(curMission)&&Math.random()<legendChance()){
     legend={key:'bowling',at:save.seenLegend?2+Math.floor(Math.random()*6):4,spawned:false,group:null,shotsLeft:3};
   }
-  shotsFired=0;bossSeen=false;wave=0;buildColumn();totalHP=groups.reduce((s,g)=>s+g.hp,0);banner={txt:MISSION.name,t:0};
+  shotsFired=0;bossSeen=false;wave=0;buildColumn();addBallGroups(MISSION_DEFS[curMission].balls||0);totalHP=groups.reduce((s,g)=>s+g.hp,0);banner={txt:MISSION.name,t:0};
   {const sig=[save.shotLv,save.ballLv,save.pocketLv,save.bagLv].map(v=>v||0).join(',');
    if(everUpg()&&save.boostSig!==sig){save.boostSig=sig;persist();const L=[];
      if(save.shotLv)L.push(`샷 ${maxShots}번 (+${save.shotLv*SHOT_STEP})`);

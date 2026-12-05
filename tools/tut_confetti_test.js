@@ -1,4 +1,4 @@
-// 첫 판 손가락 안내 + 판 끝 꽃가루(대표 12/4 "ㄱㄱ") 확인 — dist를 :8765에 띄운 뒤 node tools/tut_confetti_test.js [주소]
+// 첫 판 손가락 안내 + 판 끝 꽃가루(대표 12/4 "ㄱㄱ") + 앞 미션 공 줍기(12/6) 확인 — dist를 :8765에 띄운 뒤 node tools/tut_confetti_test.js [주소]
 // 실패가 하나라도 있으면 실패 코드 1. GIF=폴더 를 주면 움직임 프레임(png)도 남김
 const {chromium}=require('playwright');
 const URL=process.argv[2]||'http://localhost:8765/';
@@ -25,6 +25,8 @@ r=await p.evaluate(()=>{setMission(0);startMission(0);banner=null;finishMatch(tr
 ok('꽃가루 중 누르면 바로 결과로',r.skipped&&r.moved,r);
 r=await p.evaluate(()=>{setMission(0);startMission(0);banner=null;finishMatch(false);render();return {d:resDelay(),btn:hudBtns.length};});
 ok('진 판은 기다림 없음',r.d===0&&r.btn>0,r);
+r=await p.evaluate(()=>{Object.assign(save,{pocketLv:0});const o=[];for(const m of [0,1,2]){setMission(m);startMission(m);banner=null;o.push({cap:pocketCap,balls:groups.filter(g=>g.ball).length});}return o;});
+ok('주머니 처음 3칸, 1·2번 미션 공 무리 5개(대표 12/6)',r[0].cap===3&&r[0].balls===5&&r[1].balls===5&&r[2].balls<5,r);
 ok('오류 없음',errs.length===0,errs);
 if(process.env.GIF){const D=process.env.GIF;
   await p.evaluate(()=>{save.tutAim=0;setMission(0);startMission(0);banner=null;boostTip=null;chipTip=null;paused=true;});
